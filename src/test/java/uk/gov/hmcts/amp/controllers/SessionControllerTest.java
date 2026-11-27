@@ -12,6 +12,7 @@ import uk.gov.hmcts.amp.mappers.ResponseMapper;
 import uk.gov.hmcts.amp.mappers.ResponseMapperImpl;
 import uk.gov.hmcts.amp.domain.SessionRequest;
 import uk.gov.hmcts.amp.domain.UserResponse;
+import uk.gov.hmcts.amp.services.SignedInCaller;
 import uk.gov.hmcts.amp.services.UserService;
 
 import java.time.LocalDateTime;
@@ -28,6 +29,9 @@ class SessionControllerTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private SignedInCaller caller;
+
     @Spy
     private final ResponseMapper mapper = new ResponseMapperImpl();
 
@@ -41,17 +45,19 @@ class SessionControllerTest {
         LocalDateTime now = LocalDateTime.of(2026, 10, 15, 9, 0);
         UserResponse response = new UserResponse(1L, "user001", OID, "joe@example.com", "Joe Bloggs", "ACTIVE",
             now, now);
+        when(caller.profile()).thenReturn(request);
         when(userService.signIn(request)).thenReturn(response);
 
-        assertThat(sessionController.createSession(request)).isEqualTo(mapper.toUser(response));
+        assertThat(sessionController.createSession()).isEqualTo(mapper.toUser(response));
     }
 
     @Test
     void starting_a_session_should_pass_on_a_refusal_from_the_service() {
+        when(caller.profile()).thenReturn(request);
         when(userService.signIn(request))
             .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "This email address is already used."));
 
-        assertThatThrownBy(() -> sessionController.createSession(request))
+        assertThatThrownBy(() -> sessionController.createSession())
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT));

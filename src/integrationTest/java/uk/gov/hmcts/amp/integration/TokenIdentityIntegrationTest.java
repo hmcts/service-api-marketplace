@@ -21,7 +21,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -35,6 +34,7 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 import java.time.Instant;
 import java.util.Date;
 
+import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -104,8 +104,7 @@ class TokenIdentityIntegrationTest {
         applicationApis.deleteAll();
         applications.deleteAll();
         users.deleteAll();
-        mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"objectId\":\"" + ADA + "\",\"email\":\"ada@example.com\",\"name\":\"Ada Lovelace\"}"))
+        mockMvc.perform(post("/session").with(signedInAs(ADA, "ada@example.com", "Ada Lovelace")))
             .andExpect(status().isOk());
         auditLines.start();
         auditLogger.addAppender(auditLines);
@@ -117,23 +116,19 @@ class TokenIdentityIntegrationTest {
     }
 
     @Test
-    void token_alone_should_be_enough_to_act_for_its_user() throws Exception {
+    void token_should_act_for_its_user() throws Exception {
         mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(token(ADA))))
             .andExpect(status().isOk());
     }
 
     @Test
-    void the_header_alone_should_still_be_served_as_before() throws Exception {
+    void header_alone_should_be_refused() throws Exception {
         mockMvc.perform(get(APPLICATIONS).header("requestingUserId", ADA))
-            .andExpect(status().isOk());
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void the_token_should_decide_who_is_acting_when_the_header_names_someone_else() throws Exception {
-        mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(token(ADA)))
-                .header("requestingUserId", NOBODY))
-            .andExpect(status().isOk());
-
+    void token_should_decide_who_is_acting_whatever_the_header_says() throws Exception {
         mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(token(NOBODY)))
                 .header("requestingUserId", ADA))
             .andExpect(status().isNotFound())
@@ -141,26 +136,22 @@ class TokenIdentityIntegrationTest {
     }
 
     @Test
-    void token_that_is_not_accepted_should_fall_back_to_the_header() throws Exception {
-        final String forged = token(NOBODY, AUDIENCE, SOMEONE_ELSES_KEY, Instant.now().plusSeconds(600));
-
-        mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(forged)).header("requestingUserId", ADA))
-            .andExpect(status().isOk());
-    }
-
-    @Test
-    void token_that_is_not_accepted_should_not_stand_in_for_a_missing_header() throws Exception {
+    void token_that_is_not_accepted_should_be_refused() throws Exception {
         final String forged = token(ADA, AUDIENCE, SOMEONE_ELSES_KEY, Instant.now().plusSeconds(600));
 
-        mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(forged)))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("requestingUserId is required."));
+        mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(forged)).header("requestingUserId", ADA))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void the_audit_line_should_name_the_tokens_user() throws Exception {
-        mockMvc.perform(delete(APPLICATIONS + "/no-such-client").header("Authorization", bearer(token(ADA)))
-                .header("requestingUserId", NOBODY))
+    void token_without_an_oid_should_be_refused() throws Exception {
+        mockMvc.perform(get(APPLICATIONS).header("Authorization", bearer(token(null))))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void audit_line_should_name_the_tokens_user() throws Exception {
+        mockMvc.perform(delete(APPLICATIONS + "/no-such-client").header("Authorization", bearer(token(ADA))))
             .andExpect(status().isNotFound());
 
         assertThat(auditLines.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
@@ -185,7 +176,7 @@ class TokenIdentityIntegrationTest {
                 new JWTClaimsSet.Builder()
                     .issuer(ISSUER)
                     .audience(audience)
-                    .subject(oid)
+                    .subject(ADA)
                     .claim("oid", oid)
                     .issueTime(Date.from(expiry.minusSeconds(3600)))
                     .notBeforeTime(Date.from(expiry.minusSeconds(3600)))

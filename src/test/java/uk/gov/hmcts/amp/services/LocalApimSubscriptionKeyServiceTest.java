@@ -1,11 +1,13 @@
 package uk.gov.hmcts.amp.services;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +22,8 @@ class LocalApimSubscriptionKeyServiceTest {
     private final UserService users = mock(UserService.class);
 
     // APIM is never touched: everything is answered from memory.
-    private final LocalApimSubscriptionKeyService service = new LocalApimSubscriptionKeyService(null, users, null);
+    private final LocalApimSubscriptionKeyService service = new LocalApimSubscriptionKeyService(null, users, null,
+        new DependencyMetrics(new SimpleMeterRegistry()));
 
     @BeforeEach
     void signedIn() {

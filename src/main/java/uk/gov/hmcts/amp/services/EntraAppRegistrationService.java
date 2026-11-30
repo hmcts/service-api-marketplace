@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Comparator.nullsLast;
+import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GRAPH;
 
 /**
  * Registers an Entra application and grants it app roles on each API's resource app, so the credentials it
@@ -48,9 +50,16 @@ public class EntraAppRegistrationService {
 
     private final GraphServiceClient graph;
     private final EntraProperties config;
+    private final DependencyMetrics metrics;
 
     public List<AppRegistration> list() {
         requireCredential();
+        List<AppRegistration> found = metrics.time(GRAPH, "list_applications", this::allApplications);
+        found.sort(comparing(AppRegistration::created, nullsLast(naturalOrder())));
+        return found;
+    }
+
+    private List<AppRegistration> allApplications() {
         List<AppRegistration> found = new ArrayList<>();
         ApplicationCollectionResponse page = graph.applications().get(request ->
             request.queryParameters.select = new String[] {"id", "appId", "displayName", "createdDateTime"});
@@ -60,7 +69,6 @@ public class EntraAppRegistrationService {
             String nextPage = page.getOdataNextLink();
             page = nextPage == null ? null : graph.applications().withUrl(nextPage).get();
         }
-        found.sort(comparing(AppRegistration::created, nullsLast(naturalOrder())));
         return found;
     }
 
@@ -79,8 +87,10 @@ public class EntraAppRegistrationService {
         String objectId = created.getId();
         String clientId = created.getAppId();
         try {
-            withRetry("create service principal", () -> createServicePrincipal(clientId));
-            PasswordCredential secret = withRetry("add password", () -> addPassword(objectId));
+            metrics.time(GRAPH, "create_service_principal",
+                () -> withRetry("create service principal", () -> createServicePrincipal(clientId)));
+            PasswordCredential secret = metrics.time(GRAPH, "add_password",
+                () -> withRetry("add password", () -> addPassword(objectId)));
             grants.forEach(grant -> grantApiAccess(clientId, grant.resourceAppId(), grant.role()));
 
             List<String> apis = grants.stream().map(ApiGrant::shortCode).toList();
@@ -122,7 +132,7 @@ public class EntraAppRegistrationService {
     private Application createApplication(final String applicationName) {
         Application application = new Application();
         application.setDisplayName(applicationName);
-        return graph.applications().post(application);
+        return metrics.time(GRAPH, "create_application", () -> graph.applications().post(application));
     }
 
     private ServicePrincipal createServicePrincipal(final String clientId) {
@@ -152,10 +162,10 @@ public class EntraAppRegistrationService {
 
     /** Takes the object id the caller already holds: a fresh application may not have reached the replica. */
     private void deleteByObjectId(final String objectId) {
-        withRetry("delete application", () -> {
+        metrics.time(GRAPH, "delete_application", () -> withRetry("delete application", () -> {
             graph.applications().byApplicationId(objectId).delete();
             return null;
-        });
+        }));
         log.info("Deleted Entra application {}", objectId);
     }
 
@@ -176,8 +186,8 @@ public class EntraAppRegistrationService {
         assignment.setResourceId(UUID.fromString(apiPrincipalId));
         assignment.setAppRoleId(appRoleId(apiPrincipalId, roleValue));
         try {
-            graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
-                .appRoleAssignedTo().post(assignment);
+            metrics.time(GRAPH, "grant_role", () -> graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
+                .appRoleAssignedTo().post(assignment));
         } catch (final ApiException e) {
             throw assignmentRefused(e);
         }
@@ -209,8 +219,8 @@ public class EntraAppRegistrationService {
             return;
         }
         try {
-            graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
-                .appRoleAssignedTo().byAppRoleAssignmentId(assignmentId.get()).delete();
+            metrics.run(GRAPH, "revoke_role", () -> graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
+                .appRoleAssignedTo().byAppRoleAssignmentId(assignmentId.get()).delete());
         } catch (final ApiException e) {
             throw assignmentRefused(e);
         }
@@ -219,18 +229,18 @@ public class EntraAppRegistrationService {
 
     /** Retried: run straight after registering, the service principal is seconds old and may not have replicated. */
     private String servicePrincipalObjectId(final String appId, final String notFound) {
-        return withRetry("find service principal " + appId, () -> {
+        return metrics.time(GRAPH, "find_service_principal", () -> withRetry("find service principal " + appId, () -> {
             ServicePrincipalCollectionResponse found = graph.servicePrincipals().get(request ->
                 request.queryParameters.filter = "appId eq '" + appId + "'");
             if (found == null || found.getValue() == null || found.getValue().isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, notFound);
             }
             return found.getValue().getFirst().getId();
-        });
+        }));
     }
 
     private UUID appRoleId(final String apiPrincipalId, final String roleValue) {
-        List<AppRole> roles = graph.servicePrincipals().byServicePrincipalId(apiPrincipalId).get().getAppRoles();
+        List<AppRole> roles = appRolesOf(apiPrincipalId);
         return roles.stream()
             .filter(role -> roleValue.equals(role.getValue()))
             .map(AppRole::getId)
@@ -253,17 +263,21 @@ public class EntraAppRegistrationService {
     }
 
     private List<AppRoleAssignment> assignmentsFor(final String principalId) {
-        AppRoleAssignmentCollectionResponse response = graph.servicePrincipals()
-            .byServicePrincipalId(principalId).appRoleAssignments().get();
+        AppRoleAssignmentCollectionResponse response = metrics.time(GRAPH, "list_role_assignments",
+            () -> graph.servicePrincipals().byServicePrincipalId(principalId).appRoleAssignments().get());
         return response == null || response.getValue() == null ? List.of() : response.getValue();
     }
 
     /** Each API defines its own roles, so the names come from the resource the grant was made on. */
     private Map<UUID, String> rolesOfferedBy(final String resourcePrincipalId) {
-        List<AppRole> offered = graph.servicePrincipals()
-            .byServicePrincipalId(resourcePrincipalId).get().getAppRoles();
+        List<AppRole> offered = appRolesOf(resourcePrincipalId);
         return offered == null ? Map.of()
             : offered.stream().collect(Collectors.toMap(AppRole::getId, AppRole::getValue));
+    }
+
+    private List<AppRole> appRolesOf(final String servicePrincipalId) {
+        return metrics.time(GRAPH, "get_api_roles",
+            () -> graph.servicePrincipals().byServicePrincipalId(servicePrincipalId).get().getAppRoles());
     }
 
     /** 500 rather than 503: only a consent grant fixes this, and a 503 invites a client to retry forever. */

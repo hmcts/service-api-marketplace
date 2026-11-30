@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.ApimProperties;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -29,8 +30,8 @@ public class LocalApimSubscriptionKeyService extends ApimSubscriptionKeyService 
     private final Map<String, SubscriptionKey> subscriptions = new ConcurrentHashMap<>();
 
     public LocalApimSubscriptionKeyService(final ApiManagementManager apim, final UserService users,
-                                           final ApimProperties apimProperties) {
-        super(apim, users, apimProperties);
+                                           final ApimProperties apimProperties, final DependencyMetrics metrics) {
+        super(apim, users, apimProperties, metrics);
         this.users = users;
     }
 

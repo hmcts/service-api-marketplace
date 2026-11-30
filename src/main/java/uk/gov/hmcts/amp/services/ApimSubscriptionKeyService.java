@@ -11,11 +11,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 import uk.gov.hmcts.amp.config.ApimProperties;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 
 import java.util.List;
 import java.util.Optional;
+
+import static uk.gov.hmcts.amp.metrics.DependencyMetrics.APIM;
 
 @Slf4j
 @Service
@@ -28,6 +31,7 @@ public class ApimSubscriptionKeyService {
     private final ApiManagementManager apim;
     private final UserService users;
     private final ApimProperties apimProperties;
+    private final DependencyMetrics metrics;
 
 
 
@@ -35,10 +39,11 @@ public class ApimSubscriptionKeyService {
         final String prefix = prefixFor(callerObjectId);
         // The listing is paged lazily, so Azure is only called, and can only fail, inside the stream
         try {
-            return apim.subscriptions().list(apimProperties.resourceGroup(), apimProperties.serviceName()).stream()
+            return metrics.time(APIM, "list_subscriptions", () -> apim.subscriptions()
+                .list(apimProperties.resourceGroup(), apimProperties.serviceName()).stream()
                 .map(ApimSubscriptionKeyService::asSubscriptionKey)
                 .filter(subscription -> subscription.name().startsWith(prefix))
-                .toList();
+                .toList());
         } catch (final ManagementException e) {
             throw translate(prefix + "*", e);
         }
@@ -58,12 +63,12 @@ public class ApimSubscriptionKeyService {
         }
         final SubscriptionContract created;
         try {
-            created = apim.subscriptions().createOrUpdate(
+            created = metrics.time(APIM, "create_subscription", () -> apim.subscriptions().createOrUpdate(
                 apimProperties.resourceGroup(), apimProperties.serviceName(), name,
                 new SubscriptionCreateParameters()
                     .withScope(PRODUCTS + productId)
                     .withDisplayName(name)
-                    .withState(SubscriptionState.ACTIVE));
+                    .withState(SubscriptionState.ACTIVE)));
             log.info("Created APIM subscription {}", name);
         } catch (final ManagementException e) {
             throw translate(name, e);
@@ -80,8 +85,7 @@ public class ApimSubscriptionKeyService {
     public Optional<SubscriptionKey> find(final String callerObjectId, final String name) {
         requireOwned(callerObjectId, name);
         try {
-            final SubscriptionContract found = apim.subscriptions()
-                .get(apimProperties.resourceGroup(), apimProperties.serviceName(), name);
+            final SubscriptionContract found = subscription(name);
             return Optional.of(withKeys(asSubscriptionKey(found)));
         } catch (final ManagementException e) {
             if (e.getResponse() != null && e.getResponse().getStatusCode() == HttpStatus.NOT_FOUND.value()) {
@@ -94,8 +98,7 @@ public class ApimSubscriptionKeyService {
     public SubscriptionKey keyValues(final String callerObjectId, final String name) {
         requireOwned(callerObjectId, name);
         try {
-            SubscriptionKeysContract secrets = apim.subscriptions()
-                .listSecrets(apimProperties.resourceGroup(), apimProperties.serviceName(), name);
+            SubscriptionKeysContract secrets = secretsOf(name);
             return SubscriptionKey.keysOnly(name, secrets.primaryKey(), secrets.secondaryKey());
         } catch (final ManagementException e) {
             throw translate(name, e);
@@ -110,8 +113,7 @@ public class ApimSubscriptionKeyService {
             throw noSuchSubscription(name);
         }
         try {
-            apim.subscriptions().delete(apimProperties.resourceGroup(),
-                apimProperties.serviceName(), name, MATCH_ANY_STATE);
+            deleteSubscription(name);
             log.info("Deleted APIM subscription {}", name);
         } catch (final ManagementException e) {
             throw translate(name, e);
@@ -121,8 +123,7 @@ public class ApimSubscriptionKeyService {
     // A key the caller never received is one nobody can revoke from here, so it does not stay live.
     private void removeUnreturned(final String name, final RuntimeException cause) {
         try {
-            apim.subscriptions().delete(apimProperties.resourceGroup(),
-                apimProperties.serviceName(), name, MATCH_ANY_STATE);
+            deleteSubscription(name);
             log.warn("Could not read the keys of APIM subscription {}; removed it", name);
         } catch (final RuntimeException cleanupFailed) {
             cause.addSuppressed(cleanupFailed);
@@ -144,7 +145,7 @@ public class ApimSubscriptionKeyService {
 
     private boolean exists(final String name) {
         try {
-            apim.subscriptions().get(apimProperties.resourceGroup(), apimProperties.serviceName(), name);
+            subscription(name);
             return true;
         } catch (final ManagementException e) {
             if (e.getResponse() != null && e.getResponse().getStatusCode() == HttpStatus.NOT_FOUND.value()) {
@@ -155,9 +156,23 @@ public class ApimSubscriptionKeyService {
     }
 
     private SubscriptionKey withKeys(final SubscriptionKey subscription) {
-        SubscriptionKeysContract secrets = apim.subscriptions()
-            .listSecrets(apimProperties.resourceGroup(), apimProperties.serviceName(), subscription.name());
+        SubscriptionKeysContract secrets = secretsOf(subscription.name());
         return subscription.withKeys(secrets.primaryKey(), secrets.secondaryKey());
+    }
+
+    private SubscriptionContract subscription(final String name) {
+        return metrics.time(APIM, "get_subscription", () -> apim.subscriptions()
+            .get(apimProperties.resourceGroup(), apimProperties.serviceName(), name));
+    }
+
+    private SubscriptionKeysContract secretsOf(final String name) {
+        return metrics.time(APIM, "get_keys", () -> apim.subscriptions()
+            .listSecrets(apimProperties.resourceGroup(), apimProperties.serviceName(), name));
+    }
+
+    private void deleteSubscription(final String name) {
+        metrics.run(APIM, "delete_subscription", () -> apim.subscriptions()
+            .delete(apimProperties.resourceGroup(), apimProperties.serviceName(), name, MATCH_ANY_STATE));
     }
 
     private static SubscriptionKey asSubscriptionKey(final SubscriptionContract subscription) {

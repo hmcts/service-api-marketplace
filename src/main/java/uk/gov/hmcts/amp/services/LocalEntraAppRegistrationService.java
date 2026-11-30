@@ -7,6 +7,7 @@ import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -31,8 +32,9 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     private final Map<String, AppRegistration> registrations = new ConcurrentHashMap<>();
     private final Map<String, List<String>> roles = new ConcurrentHashMap<>();
 
-    public LocalEntraAppRegistrationService(final GraphServiceClient graph, final EntraProperties config) {
-        super(graph, config);
+    public LocalEntraAppRegistrationService(final GraphServiceClient graph, final EntraProperties config,
+                                            final DependencyMetrics metrics) {
+        super(graph, config, metrics);
     }
 
     @Override

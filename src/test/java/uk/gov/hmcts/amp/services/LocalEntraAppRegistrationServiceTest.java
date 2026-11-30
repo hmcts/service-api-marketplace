@@ -1,10 +1,12 @@
 package uk.gov.hmcts.amp.services;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.util.List;
 
@@ -14,7 +16,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LocalEntraAppRegistrationServiceTest {
 
     // Graph and the Entra config are never touched: everything is answered from memory.
-    private final LocalEntraAppRegistrationService service = new LocalEntraAppRegistrationService(null, null);
+    private final LocalEntraAppRegistrationService service = new LocalEntraAppRegistrationService(null, null,
+        new DependencyMetrics(new SimpleMeterRegistry()));
 
     @Test
     void registering_should_come_back_with_made_up_credentials() {

@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 import uk.gov.hmcts.amp.services.ApimSubscriptionKeyService;
 import uk.gov.hmcts.amp.services.EntraAppRegistrationService;
 import uk.gov.hmcts.amp.services.LocalApimSubscriptionKeyService;
@@ -26,17 +27,19 @@ public class LocalBypassConfig {
     @Bean
     @Primary
     public EntraAppRegistrationService localEntraAppRegistrationService(final GraphServiceClient graph,
-                                                                        final EntraProperties config) {
+                                                                        final EntraProperties config,
+                                                                        final DependencyMetrics metrics) {
         log.warn("ENTRA_BYPASS is on: Entra application registration is faked in memory. Local use only.");
-        return new LocalEntraAppRegistrationService(graph, config);
+        return new LocalEntraAppRegistrationService(graph, config, metrics);
     }
 
     @Bean
     @Primary
     public ApimSubscriptionKeyService localApimSubscriptionKeyService(final ApiManagementManager apim,
                                                                       final UserService users,
-                                                                      final ApimProperties apimProperties) {
+                                                                      final ApimProperties apimProperties,
+                                                                      final DependencyMetrics metrics) {
         log.warn("ENTRA_BYPASS is on: APIM subscription keys are faked in memory. Local use only.");
-        return new LocalApimSubscriptionKeyService(apim, users, apimProperties);
+        return new LocalApimSubscriptionKeyService(apim, users, apimProperties, metrics);
     }
 }

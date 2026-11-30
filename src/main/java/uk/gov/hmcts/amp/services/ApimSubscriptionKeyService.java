@@ -15,6 +15,7 @@ import uk.gov.hmcts.amp.config.ApimProperties;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -55,16 +56,37 @@ public class ApimSubscriptionKeyService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A subscription named " + name + " already exists.");
         }
+        final SubscriptionContract created;
         try {
-            SubscriptionContract created = apim.subscriptions().createOrUpdate(
+            created = apim.subscriptions().createOrUpdate(
                 apimProperties.resourceGroup(), apimProperties.serviceName(), name,
                 new SubscriptionCreateParameters()
                     .withScope(PRODUCTS + productId)
                     .withDisplayName(name)
                     .withState(SubscriptionState.ACTIVE));
             log.info("Created APIM subscription {}", name);
-            return withKeys(asSubscriptionKey(created));
         } catch (final ManagementException e) {
+            throw translate(name, e);
+        }
+        try {
+            return withKeys(asSubscriptionKey(created));
+        } catch (final ManagementException couldNotRead) {
+            final RuntimeException failure = translate(name, couldNotRead);
+            removeUnreturned(name, failure);
+            throw failure;
+        }
+    }
+
+    public Optional<SubscriptionKey> find(final String callerObjectId, final String name) {
+        requireOwned(callerObjectId, name);
+        try {
+            final SubscriptionContract found = apim.subscriptions()
+                .get(apimProperties.resourceGroup(), apimProperties.serviceName(), name);
+            return Optional.of(withKeys(asSubscriptionKey(found)));
+        } catch (final ManagementException e) {
+            if (e.getResponse() != null && e.getResponse().getStatusCode() == HttpStatus.NOT_FOUND.value()) {
+                return Optional.empty();
+            }
             throw translate(name, e);
         }
     }
@@ -93,6 +115,19 @@ public class ApimSubscriptionKeyService {
             log.info("Deleted APIM subscription {}", name);
         } catch (final ManagementException e) {
             throw translate(name, e);
+        }
+    }
+
+    // A key the caller never received is one nobody can revoke from here, so it does not stay live.
+    private void removeUnreturned(final String name, final RuntimeException cause) {
+        try {
+            apim.subscriptions().delete(apimProperties.resourceGroup(),
+                apimProperties.serviceName(), name, MATCH_ANY_STATE);
+            log.warn("Could not read the keys of APIM subscription {}; removed it", name);
+        } catch (final RuntimeException cleanupFailed) {
+            cause.addSuppressed(cleanupFailed);
+            log.error("Could not read the keys of APIM subscription {} and could not remove it either",
+                name, cleanupFailed);
         }
     }
 

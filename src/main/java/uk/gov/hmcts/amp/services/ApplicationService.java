@@ -23,6 +23,7 @@ import uk.gov.hmcts.amp.repository.MarketplaceApiRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Applications belong to the person who registered them. Everything here resolves
@@ -89,14 +90,40 @@ public class ApplicationService {
 
         final String name = UserService.namePrefix(user) + application.getAppname()
             + "-" + api.getShortCode();
-        final SubscriptionKey created = subscriptionKeys.create(callerObjectId, name, api.getProductId());
+        // The name is fixed per user, application and API: one already there was left by a failed attempt.
+        final Optional<SubscriptionKey> unrecorded = subscriptionKeys.find(callerObjectId, name)
+            .filter(existing -> api.getProductId().equals(existing.productId()));
+        unrecorded.ifPresent(existing -> log.warn("Recording APIM subscription {}, which had no row", name));
+        final SubscriptionKey subscription = unrecorded
+            .orElseGet(() -> subscriptionKeys.create(callerObjectId, name, api.getProductId()));
 
-        record(application, api, name, created.primaryKey());
+        try {
+            record(application, api, name, subscription.primaryKey());
+        } catch (final RuntimeException couldNotRecord) {
+            if (applicationApis.findBySubscriptionName(name).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    application.getName() + " is already subscribed to " + api.getShortCode() + ".");
+            }
+            if (unrecorded.isEmpty()) {
+                removeUnrecorded(callerObjectId, name, couldNotRecord);
+            }
+            throw couldNotRecord;
+        }
         log.info("Subscribed application {} to {} as {}", clientId, api.getShortCode(), name);
         return new ApiSubscriptionResponse(
             api.getShortCode(), api.getTitle(), api.getProductId(),
-            name, created.primaryKey()
+            name, subscription.primaryKey()
         );
+    }
+
+    private void removeUnrecorded(final String callerObjectId, final String name, final RuntimeException cause) {
+        try {
+            subscriptionKeys.delete(callerObjectId, name);
+            log.warn("Could not record APIM subscription {}; removed it", name);
+        } catch (final RuntimeException cleanupFailed) {
+            cause.addSuppressed(cleanupFailed);
+            log.error("Could not record APIM subscription {} and could not remove it either", name, cleanupFailed);
+        }
     }
 
     /**

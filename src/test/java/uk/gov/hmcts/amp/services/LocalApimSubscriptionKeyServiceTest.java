@@ -40,6 +40,15 @@ class LocalApimSubscriptionKeyServiceTest {
     }
 
     @Test
+    void finding_should_return_a_subscription_with_the_keys_it_was_created_with() {
+        SubscriptionKey created = service.create(OID, NAME, "try-it-now-slc");
+
+        assertThat(service.find(OID, NAME)).hasValueSatisfying(found ->
+            assertThat(found.primaryKey()).isEqualTo(created.primaryKey()));
+        assertThat(service.find(OID, NAME + "-other")).isEmpty();
+    }
+
+    @Test
     void creating_outside_the_callers_prefix_should_be_rejected() {
         assertThatThrownBy(() -> service.create(OID, "amp-user002-case-viewer-slc", "try-it-now-slc"))
             .isInstanceOfSatisfying(ResponseStatusException.class,

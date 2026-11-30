@@ -130,8 +130,8 @@ class AdminEndpointIntegrationTest {
         applications.save(listings);
         applicationApis.save(api(caseViewer, "slc", "amp-user-case-viewer-slc"));
         applicationApis.save(api(caseViewer, "rcc", "amp-user-case-viewer-rcc"));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-OLDER001", "Old Org Ltd", NOW));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-NEWER001", "Example Legal Ltd",
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-OLDER001", "Old Org Ltd", NOW));
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-NEWER001", "Example Legal Ltd",
             NOW.plusDays(2)));
 
         mockMvc.perform(adminGet(USERS + "/" + graceId))
@@ -150,11 +150,11 @@ class AdminEndpointIntegrationTest {
             .andExpect(jsonPath("$.applications[1].name").value("Listings"))
             .andExpect(jsonPath("$.applications[1].apiCount").value(0))
             .andExpect(jsonPath("$.productionRequests.length()").value(2))
-            .andExpect(jsonPath("$.productionRequests[0].reference").value("PCR-NEWER001"))
+            .andExpect(jsonPath("$.productionRequests[0].reference").value("AMP-NEWER001"))
             .andExpect(jsonPath("$.productionRequests[0].applicationName").value("Case Viewer"))
             .andExpect(jsonPath("$.productionRequests[0].status").value("SUBMITTED"))
             .andExpect(jsonPath("$.productionRequests[0].submittedAt").isNotEmpty())
-            .andExpect(jsonPath("$.productionRequests[1].reference").value("PCR-OLDER001"));
+            .andExpect(jsonPath("$.productionRequests[1].reference").value("AMP-OLDER001"));
     }
 
     @Test
@@ -208,7 +208,7 @@ class AdminEndpointIntegrationTest {
         listings.setCreatedAt(NOW.plusDays(1));
         applications.save(listings);
         applicationApis.save(api(caseViewer, "slc", "amp-user-case-viewer-slc"));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-ABCD2345", "Example Legal Ltd", NOW));
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-ABCD2345", "Example Legal Ltd", NOW));
 
         mockMvc.perform(adminGet(APPLICATIONS))
             .andExpect(status().isOk())
@@ -233,8 +233,8 @@ class AdminEndpointIntegrationTest {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
         applicationApis.save(api(caseViewer, "slc", "amp-user-case-viewer-slc"));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-OLDER001", "Old Org Ltd", NOW));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-NEWER001", "Example Legal Ltd",
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-OLDER001", "Old Org Ltd", NOW));
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-NEWER001", "Example Legal Ltd",
             NOW.plusDays(2)));
 
         mockMvc.perform(adminGet(APPLICATIONS + "/" + caseViewer.getId()))
@@ -248,7 +248,7 @@ class AdminEndpointIntegrationTest {
             .andExpect(jsonPath("$.owner.email").value("grace.hopper@hmcts.net"))
             .andExpect(jsonPath("$.apis.length()").value(1))
             .andExpect(jsonPath("$.apis[0]").value("Scheduling and Listing Court Schedule"))
-            .andExpect(jsonPath("$.productionRequest.reference").value("PCR-NEWER001"))
+            .andExpect(jsonPath("$.productionRequest.reference").value("AMP-NEWER001"))
             .andExpect(jsonPath("$.productionRequest.status").value("SUBMITTED"))
             .andExpect(jsonPath("$.productionRequest.submittedAt").isNotEmpty())
             .andExpect(jsonPath("$.secretHint").doesNotExist())
@@ -296,20 +296,20 @@ class AdminEndpointIntegrationTest {
     void an_admin_should_see_every_production_request_oldest_first() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-NEWER001", "Example Legal Ltd",
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-NEWER001", "Example Legal Ltd",
             NOW.plusDays(2)));
-        productionRequests.save(productionRequest(grace, caseViewer, "PCR-OLDER001", "Old Org Ltd", NOW));
+        productionRequests.save(productionRequest(grace, caseViewer, "AMP-OLDER001", "Old Org Ltd", NOW));
 
         mockMvc.perform(adminGet(REQUESTS))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].reference").value("PCR-OLDER001"))
+            .andExpect(jsonPath("$[0].reference").value("AMP-OLDER001"))
             .andExpect(jsonPath("$[0].applicationId").value(caseViewer.getId()))
             .andExpect(jsonPath("$[0].applicationName").value("Case Viewer"))
             .andExpect(jsonPath("$[0].organisation").value("Old Org Ltd"))
             .andExpect(jsonPath("$[0].status").value("SUBMITTED"))
             .andExpect(jsonPath("$[0].submittedAt").isNotEmpty())
-            .andExpect(jsonPath("$[1].reference").value("PCR-NEWER001"));
+            .andExpect(jsonPath("$[1].reference").value("AMP-NEWER001"));
     }
 
     @Test
@@ -318,7 +318,7 @@ class AdminEndpointIntegrationTest {
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
         applicationApis.save(api(caseViewer, "slc", "amp-user-case-viewer-slc"));
         final ProductionRequestEntity request =
-            productionRequest(grace, caseViewer, "PCR-ABCD2345", "Northshire Police", NOW);
+            productionRequest(grace, caseViewer, "AMP-ABCD2345", "Northshire Police", NOW);
         request.setDataRequest("Daily hearing lists");
         request.setOrganisationType("other-government");
         request.setDataRecipients(java.util.List.of("own-team", "supplier"));
@@ -326,9 +326,9 @@ class AdminEndpointIntegrationTest {
         request.setDataCombined("no");
         productionRequests.save(request);
 
-        mockMvc.perform(adminGet(REQUESTS + "/PCR-ABCD2345"))
+        mockMvc.perform(adminGet(REQUESTS + "/AMP-ABCD2345"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.reference").value("PCR-ABCD2345"))
+            .andExpect(jsonPath("$.reference").value("AMP-ABCD2345"))
             .andExpect(jsonPath("$.status").value("SUBMITTED"))
             .andExpect(jsonPath("$.requester.id").value(graceId))
             .andExpect(jsonPath("$.requester.name").value("Grace Hopper"))
@@ -350,7 +350,7 @@ class AdminEndpointIntegrationTest {
 
     @Test
     void an_unknown_production_request_should_be_not_found() throws Exception {
-        mockMvc.perform(adminGet(REQUESTS + "/PCR-NOTHERE1"))
+        mockMvc.perform(adminGet(REQUESTS + "/AMP-NOTHERE1"))
             .andExpect(status().isNotFound());
     }
 
@@ -358,7 +358,7 @@ class AdminEndpointIntegrationTest {
     void user_who_is_not_an_admin_should_be_refused_the_production_requests() throws Exception {
         mockMvc.perform(nonAdminGet(REQUESTS))
             .andExpect(status().isForbidden());
-        mockMvc.perform(nonAdminGet(REQUESTS + "/PCR-ABCD2345"))
+        mockMvc.perform(nonAdminGet(REQUESTS + "/AMP-ABCD2345"))
             .andExpect(status().isForbidden());
     }
 

@@ -102,7 +102,7 @@ class ProductionRequestIntegrationTest {
             .andExpect(jsonPath("$.submittedAt").isNotEmpty())
             .andReturn().getResponse().getContentAsString();
 
-        assertThat(JsonPath.<String>read(body, "$.reference")).startsWith("PCR-");
+        assertThat(JsonPath.<String>read(body, "$.reference")).startsWith("AMP-");
         assertThat(productionRequests.count()).isEqualTo(1);
     }
 
@@ -541,13 +541,13 @@ class ProductionRequestIntegrationTest {
 
     @Test
     void deleting_a_reference_that_does_not_exist_should_be_not_found() throws Exception {
-        mockMvc.perform(delete(PATH + "/PCR-NOSUCH12").header("requestingUserId", OWNER_OID))
+        mockMvc.perform(delete(PATH + "/AMP-NOSUCH12").header("requestingUserId", OWNER_OID))
             .andExpect(status().isNotFound());
     }
 
     @Test
     void reading_a_reference_that_does_not_exist_should_be_not_found() throws Exception {
-        mockMvc.perform(get(PATH + "/PCR-NOSUCH99").header("requestingUserId", OWNER_OID))
+        mockMvc.perform(get(PATH + "/AMP-NOSUCH99").header("requestingUserId", OWNER_OID))
             .andExpect(status().isNotFound());
     }
 

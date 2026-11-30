@@ -34,7 +34,7 @@ class NotifyMapperTest {
             notifyMapper.toConsumerEmail(request(), user(), APIS);
 
         assertThat(email.getEmailAddress()).isEqualTo("ada.lovelace@hmcts.net");
-        assertThat(email.getReference()).isEqualTo("PCR-ABCD2345");
+        assertThat(email.getReference()).isEqualTo("AMP-ABCD2345");
         assertThat(email.getTemplateId()).isEqualTo(ProductionRequestConsumerEmail.TEMPLATE_ID);
         assertThat(email.getPersonalisation()).containsOnly(
             Map.entry("consumer_name", "Ada Lovelace"),
@@ -48,7 +48,7 @@ class NotifyMapperTest {
             notifyMapper.toPanelEmail(request(), user(), APIS, INBOX);
 
         assertThat(email.getEmailAddress()).isEqualTo(INBOX);
-        assertThat(email.getReference()).isEqualTo("PCR-ABCD2345");
+        assertThat(email.getReference()).isEqualTo("AMP-ABCD2345");
         assertThat(email.getTemplateId()).isEqualTo(ProductionRequestPanelEmail.TEMPLATE_ID);
         assertThat(email.getPersonalisation()).containsOnly(
             Map.entry("application_name", "Case Viewer"),
@@ -206,7 +206,7 @@ class NotifyMapperTest {
 
     private ProductionRequestEntity request() {
         ProductionRequestEntity request = new ProductionRequestEntity();
-        request.setReference("PCR-ABCD2345");
+        request.setReference("AMP-ABCD2345");
         request.setApplicationName("Case Viewer");
         request.setSubmittedAt(LocalDateTime.of(2026, 10, 19, 14, 30));
         request.setOrganisation("Example Legal Ltd");

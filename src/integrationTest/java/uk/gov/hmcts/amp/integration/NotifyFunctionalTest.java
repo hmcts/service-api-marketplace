@@ -48,7 +48,7 @@ class NotifyFunctionalTest {
             TEST_EMAIL, "Functional Test",
             "Case Viewer",
             List.of("Scheduling and Listing Court Schedule", "Refdata Court Hearing Courthouses"),
-            "PCR-FUNCTEST"
+            "AMP-FUNCTEST"
         );
         assertThatCode(() -> notifyService.send(template)).doesNotThrowAnyException();
     }
@@ -73,7 +73,7 @@ class NotifyFunctionalTest {
             "Our delivery partner runs the ingest.",
             DataCombined.YES,
             "Joined to our own case tracker to measure turnaround.",
-            "PCR-FUNCTEST"
+            "AMP-FUNCTEST"
         );
         assertThatCode(() -> notifyService.send(template)).doesNotThrowAnyException();
     }
@@ -91,7 +91,7 @@ class NotifyFunctionalTest {
             LocalDate.of(2027, 3, 27),
             CallVolume.LOW,
             List.of("Scheduling and Listing Court Schedule", "Refdata Court Hearing Courthouses"),
-            "PCR-FUNCTEST"
+            "AMP-FUNCTEST"
         );
         assertThatCode(() -> notifyService.send(template)).doesNotThrowAnyException();
     }

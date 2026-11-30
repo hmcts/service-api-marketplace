@@ -30,7 +30,7 @@ class AdminFunctionalTest {
     static Stream<String> adminPaths() {
         return Stream.of("/admin/users", "/admin/users/1", "/admin/users/lookup", "/admin/users/lookup/" + OID,
             "/admin/applications", "/admin/applications/1", "/admin/production-requests",
-            "/admin/production-requests/PCR-ABCD2345");
+            "/admin/production-requests/AMP-ABCD2345");
     }
 
     @ParameterizedTest

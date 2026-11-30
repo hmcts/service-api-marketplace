@@ -42,7 +42,7 @@ class ProductionRequestFunctionalTest {
 
     @Test
     void an_unknown_reference_should_be_not_found() throws Exception {
-        assertThat(http.get("/production-requests/PCR-NOSUCHRF", REQUESTING_USER_ID, OID).statusCode())
+        assertThat(http.get("/production-requests/AMP-NOSUCHRF", REQUESTING_USER_ID, OID).statusCode())
             .isEqualTo(404);
     }
 

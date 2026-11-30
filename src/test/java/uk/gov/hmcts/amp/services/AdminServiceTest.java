@@ -63,13 +63,13 @@ class AdminServiceTest {
         when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, "Grace", "Hopper")));
         when(applicationRepository.findByUserIdOrderByCreatedAtAsc(2L)).thenReturn(List.of());
         when(productionRequestRepository.findByUserIdOrderBySubmittedAtDesc(2L))
-            .thenReturn(List.of(request("PCR-NEWER001", "Example Legal Ltd"), request("PCR-OLDER001", "Old Org")));
+            .thenReturn(List.of(request("AMP-NEWER001", "Example Legal Ltd"), request("AMP-OLDER001", "Old Org")));
 
         final AdminUserDetail user = service.getUser(2L);
 
         assertThat(user.organisation()).isEqualTo("Example Legal Ltd");
         assertThat(user.productionRequests()).extracting(AdminUserDetail.ProductionRequest::reference)
-            .containsExactly("PCR-NEWER001", "PCR-OLDER001");
+            .containsExactly("AMP-NEWER001", "AMP-OLDER001");
     }
 
     @Test
@@ -92,34 +92,34 @@ class AdminServiceTest {
 
     @Test
     void request_list_should_keep_the_repositorys_order_and_carry_the_application_id() {
-        final ProductionRequestEntity withApplication = request("PCR-OLDER001", "Example Legal Ltd");
+        final ProductionRequestEntity withApplication = request("AMP-OLDER001", "Example Legal Ltd");
         withApplication.setApplication(application(10L, "Case Viewer", user(2L, "Grace", "Hopper")));
         when(productionRequestRepository.findAllByOrderBySubmittedAtAsc())
-            .thenReturn(List.of(withApplication, request("PCR-NEWER001", "Old Org")));
+            .thenReturn(List.of(withApplication, request("AMP-NEWER001", "Old Org")));
 
         final List<AdminProductionRequestSummary> requests = service.listProductionRequests();
 
         assertThat(requests).extracting(AdminProductionRequestSummary::reference)
-            .containsExactly("PCR-OLDER001", "PCR-NEWER001");
+            .containsExactly("AMP-OLDER001", "AMP-NEWER001");
         assertThat(requests).extracting(AdminProductionRequestSummary::applicationId).containsExactly(10L, null);
         assertThat(requests.get(0).organisation()).isEqualTo("Example Legal Ltd");
     }
 
     @Test
     void request_should_carry_who_asked_its_application_apis_and_answers() {
-        final ProductionRequestEntity request = request("PCR-ABCD2345", "Northshire Police");
+        final ProductionRequestEntity request = request("AMP-ABCD2345", "Northshire Police");
         request.setUser(user(2L, "Grace", "Hopper"));
         request.setApplication(application(10L, "Case Viewer", user(2L, "Grace", "Hopper")));
         request.setGoLiveDate(LocalDate.of(2026, 12, 1));
         request.setCallVolume("medium");
         request.setDataRequest("Daily hearing lists");
         request.setDataRecipients(List.of("own-team"));
-        when(productionRequestRepository.findByReference("PCR-ABCD2345")).thenReturn(Optional.of(request));
+        when(productionRequestRepository.findByReference("AMP-ABCD2345")).thenReturn(Optional.of(request));
         when(applicationApiRepository.findByApplicationIdOrderBySubscribedAtAsc(10L))
             .thenReturn(List.of(subscription("slc")));
         when(marketplaceApiRepository.findAllById(any())).thenReturn(List.of(marketplaceApi("slc", "Court Schedule")));
 
-        final AdminProductionRequestDetail detail = service.getProductionRequest("PCR-ABCD2345");
+        final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
 
         assertThat(detail.requester()).isEqualTo(
             new AdminApplicationSummary.Owner(2L, "Grace Hopper", "grace@example.com"));
@@ -132,10 +132,10 @@ class AdminServiceTest {
 
     @Test
     void request_whose_application_was_deleted_should_have_no_apis() {
-        when(productionRequestRepository.findByReference("PCR-ABCD2345"))
-            .thenReturn(Optional.of(request("PCR-ABCD2345", "Northshire Police")));
+        when(productionRequestRepository.findByReference("AMP-ABCD2345"))
+            .thenReturn(Optional.of(request("AMP-ABCD2345", "Northshire Police")));
 
-        final AdminProductionRequestDetail detail = service.getProductionRequest("PCR-ABCD2345");
+        final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
 
         assertThat(detail.applicationId()).isNull();
         assertThat(detail.applicationName()).isEqualTo("Case Viewer");
@@ -144,9 +144,9 @@ class AdminServiceTest {
 
     @Test
     void unknown_request_should_be_not_found() {
-        when(productionRequestRepository.findByReference("PCR-NOTHERE1")).thenReturn(Optional.empty());
+        when(productionRequestRepository.findByReference("AMP-NOTHERE1")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getProductionRequest("PCR-NOTHERE1"))
+        assertThatThrownBy(() -> service.getProductionRequest("AMP-NOTHERE1"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
@@ -234,13 +234,13 @@ class AdminServiceTest {
             .thenReturn(List.of(subscription("slc"), subscription("gone")));
         when(marketplaceApiRepository.findAllById(any())).thenReturn(List.of(marketplaceApi("slc", "Court Schedule")));
         when(productionRequestRepository.findByApplicationIdOrderBySubmittedAtDesc(10L))
-            .thenReturn(List.of(request("PCR-NEWER001", "Example Legal Ltd"), request("PCR-OLDER001", "Old Org")));
+            .thenReturn(List.of(request("AMP-NEWER001", "Example Legal Ltd"), request("AMP-OLDER001", "Old Org")));
 
         final AdminApplicationDetail application = service.getApplication(10L);
 
         assertThat(application.clientId()).isEqualTo("client-10");
         assertThat(application.apis()).containsExactly("Court Schedule", "gone");
-        assertThat(application.productionRequest().reference()).isEqualTo("PCR-NEWER001");
+        assertThat(application.productionRequest().reference()).isEqualTo("AMP-NEWER001");
     }
 
     @Test

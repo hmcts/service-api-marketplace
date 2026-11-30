@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProductionRequestService {
 
-    private static final String PREFIX = "PCR-";
+    private static final String PREFIX = "AMP-";
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int REFERENCE_LENGTH = 8;
     private static final int REFERENCE_ATTEMPTS = 5;

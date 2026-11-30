@@ -96,12 +96,12 @@ class ProductionRequestServiceTest {
     void reading_a_request_should_return_what_was_asked_for() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-ABCD2345"))
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-ABCD2345"))
             .thenReturn(Optional.of(stored(user)));
 
-        ProductionAccessDetail detail = service.get(OID, "PCR-ABCD2345");
+        ProductionAccessDetail detail = service.get(OID, "AMP-ABCD2345");
 
-        assertThat(detail.reference()).isEqualTo("PCR-ABCD2345");
+        assertThat(detail.reference()).isEqualTo("AMP-ABCD2345");
         assertThat(detail.organisation()).isEqualTo("Example Legal Ltd");
         assertThat(detail.dataRequest()).isEqualTo("Hearing outcomes for listed cases.");
         assertThat(detail.proposedOutputs()).isEqualTo("A weekly outcomes report.");
@@ -115,9 +115,9 @@ class ProductionRequestServiceTest {
         when(users.requireSignedIn(OID)).thenReturn(user);
         // The lookup is keyed on the owner too, so someone else's reference simply is not there
         // and the caller cannot tell it apart from one that never existed.
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-SOMEONE1")).thenReturn(Optional.empty());
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-SOMEONE1")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.get(OID, "PCR-SOMEONE1"))
+        assertThatThrownBy(() -> service.get(OID, "AMP-SOMEONE1"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
@@ -128,9 +128,9 @@ class ProductionRequestServiceTest {
         ProductionRequestEntity request = stored(user);
         request.setApplication(null);
         when(users.requireSignedIn(OID)).thenReturn(user);
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-ABCD2345")).thenReturn(Optional.of(request));
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-ABCD2345")).thenReturn(Optional.of(request));
 
-        ProductionAccessDetail detail = service.get(OID, "PCR-ABCD2345");
+        ProductionAccessDetail detail = service.get(OID, "AMP-ABCD2345");
 
         assertThat(detail.clientId()).isNull();
         assertThat(detail.applicationName()).isEqualTo("Case Viewer");
@@ -231,7 +231,7 @@ class ProductionRequestServiceTest {
         givenRequestWillBeRecorded(user);
         doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(notify).send(any());
 
-        assertThat(service.create(OID, form()).reference()).startsWith("PCR-");
+        assertThat(service.create(OID, form()).reference()).startsWith("AMP-");
 
         verify(requests).saveAndFlush(any());
         // Notify has no CC, so one reviewer's address failing must not cost the others theirs.
@@ -266,7 +266,7 @@ class ProductionRequestServiceTest {
         request.setUser(user);
         request.setApplication(owned(user));
         request.setApplicationName("Case Viewer");
-        request.setReference("PCR-ABCD2345");
+        request.setReference("AMP-ABCD2345");
         request.setStatus(ProductionRequestEntity.SUBMITTED);
         request.setSubmittedAt(LocalDateTime.of(2026, 10, 19, 11, 0));
         request.setOrganisation("Example Legal Ltd");

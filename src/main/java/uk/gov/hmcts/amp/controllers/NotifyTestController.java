@@ -46,7 +46,7 @@ public class NotifyTestController {
             orElse(request == null ? null : request.applicationName(), "Case Viewer"),
             request == null || request.apis() == null || request.apis().isEmpty()
                 ? List.of("Court Schedule", "Hearing Results") : request.apis(),
-            orElse(request == null ? null : request.reference(), "PCR-TESTSEND"));
+            orElse(request == null ? null : request.reference(), "AMP-TESTSEND"));
 
         log.info("Sending the production access request template to the caller, for template checking");
         notify.send(email);

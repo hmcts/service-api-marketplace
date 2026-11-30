@@ -65,7 +65,7 @@ class NotifyTestEndpointIntegrationTest {
         mockMvc.perform(post(PATH).header("requestingUserId", OID))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.applicationName").value("Case Viewer"))
-            .andExpect(jsonPath("$.reference").value("PCR-TESTSEND"));
+            .andExpect(jsonPath("$.reference").value("AMP-TESTSEND"));
 
         wireMockNotify().verify(postRequestedFor(urlPathEqualTo(SEND_EMAIL)));
     }
@@ -75,12 +75,12 @@ class NotifyTestEndpointIntegrationTest {
         mockMvc.perform(post(PATH).header("requestingUserId", OID)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                     {"consumerName":"Grace Hopper","applicationName":"Rota Viewer",
-                     "apis":["Court Schedule"],"reference":"PCR-ABC123"}"""))
+                     "apis":["Court Schedule"],"reference":"AMP-ABC123"}"""))
             .andExpect(status().isOk());
 
         wireMockNotify().verify(postRequestedFor(urlPathEqualTo(SEND_EMAIL))
             .withRequestBody(equalToJson("""
-                {"email_address":"ada.lovelace@hmcts.net","reference":"PCR-ABC123",
+                {"email_address":"ada.lovelace@hmcts.net","reference":"AMP-ABC123",
                  "personalisation":{"consumer_name":"Grace Hopper","application_name":"Rota Viewer",
                  "api_list":["Court Schedule"]}}""", true, true)));
     }

@@ -355,8 +355,8 @@ paths:
           description: The request's reference
           schema:
             type: string
-            pattern: '^PCR-[A-Z0-9]{8}$'
-          example: PCR-7K2MHQ4D
+            pattern: '^AMP-[A-Z0-9]{8}$'
+          example: AMP-7K2MHQ4D
       responses:
         '200':
           description: The request
@@ -718,7 +718,7 @@ paths:
         required: true
         schema:
           type: string
-        example: PCR-ABCD2345
+        example: AMP-ABCD2345
     get:
       summary: Read one request in full
       description: >-
@@ -1285,7 +1285,7 @@ components:
       properties:
         reference:
           type: string
-          example: PCR-ABCD2345
+          example: AMP-ABCD2345
         applicationName:
           type: string
           example: Case Viewer
@@ -1384,7 +1384,7 @@ components:
       properties:
         reference:
           type: string
-          example: PCR-7K2MHQ4D
+          example: AMP-7K2MHQ4D
         applicationId:
           type: integer
           format: int64
@@ -1416,7 +1416,7 @@ components:
       properties:
         reference:
           type: string
-          example: PCR-7K2MHQ4D
+          example: AMP-7K2MHQ4D
         status:
           type: string
           example: SUBMITTED
@@ -1614,7 +1614,7 @@ components:
         reference:
           type: string
           description: Minted here, never supplied by the caller
-          example: PCR-7K2MQX4B
+          example: AMP-7K2MQX4B
         status:
           type: string
           example: SUBMITTED

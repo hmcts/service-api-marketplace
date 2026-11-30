@@ -80,7 +80,7 @@ created by hand offline; the Data Access Panel decides. This records what was as
 
 **400, not 404, for a client id that is not yours.** Unknown and someone else's answer the same
 way, so the response never says whose an application is. The reference is minted here and keeps
-the `PCR-` prefix.
+the `AMP-` prefix.
 
 ## The API catalogue
 

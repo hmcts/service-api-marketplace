@@ -18,8 +18,8 @@
   {
     "task": "OWASP Zaproxy",
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "100000_A Client Error response code was returned by the server_https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345_DELETE",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345 Method: DELETE",
+    "fingerprint": "100000_A Client Error response code was returned by the server_https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345_DELETE",
+    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345 Method: DELETE",
     "severity": 1,
     "detail": "A Client Error response code was returned by the server. Accepted: ZAP calls with the spec's example ids, which do not exist in AAT"
   },
@@ -42,8 +42,8 @@
   {
     "task": "OWASP Zaproxy",
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "100000_A Client Error response code was returned by the server_https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345_GET",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345 Method: GET",
+    "fingerprint": "100000_A Client Error response code was returned by the server_https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345_GET",
+    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345 Method: GET",
     "severity": 1,
     "detail": "A Client Error response code was returned by the server. Accepted: ZAP calls with the spec's example ids, which do not exist in AAT"
   },
@@ -194,16 +194,16 @@
   {
     "task": "OWASP Zaproxy",
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345_GET",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345 Method: GET",
+    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345_GET",
+    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345 Method: GET",
     "severity": 1,
     "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
   },
   {
     "task": "OWASP Zaproxy",
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345_DELETE",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/PCR-ABCD2345 Method: DELETE",
+    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345_DELETE",
+    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345 Method: DELETE",
     "severity": 1,
     "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
   },

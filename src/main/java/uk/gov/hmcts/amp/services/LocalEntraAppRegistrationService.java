@@ -72,6 +72,11 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     }
 
     @Override
+    public void deleteRegistered(final AppRegistration registered) {
+        delete(registered.clientId());
+    }
+
+    @Override
     public void grantApiAccess(final String consumerClientId, final String resourceAppId,
                                final String roleValue) {
         roles.computeIfAbsent(consumerClientId, unknown -> new ArrayList<>()).add(roleValue);

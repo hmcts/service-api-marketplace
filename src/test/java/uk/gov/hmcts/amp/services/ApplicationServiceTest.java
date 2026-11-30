@@ -175,23 +175,25 @@ class ApplicationServiceTest {
 
     @Test
     void registration_that_cannot_be_recorded_should_be_taken_back_out_of_entra() {
-        givenCreateReaches(registered("the-secret", null));
+        AppRegistration registration = registered("the-secret", null);
+        givenCreateReaches(registration);
         RuntimeException couldNotSave = new IllegalStateException("duplicate key");
         when(applications.saveAndFlush(any())).thenThrow(couldNotSave);
 
         assertThatThrownBy(() -> service.create(OID, new ApplicationRequest("Case Viewer", List.of())))
             .isSameAs(couldNotSave);
 
-        verify(registrations).delete(CLIENT_ID);
+        verify(registrations).deleteRegistered(registration);
     }
 
     @Test
     void failed_rollback_should_be_suppressed_so_the_original_failure_still_surfaces() {
-        givenCreateReaches(registered("the-secret", null));
+        AppRegistration registration = registered("the-secret", null);
+        givenCreateReaches(registration);
         RuntimeException couldNotSave = new IllegalStateException("duplicate key");
         RuntimeException couldNotDelete = new IllegalStateException("entra unreachable");
         when(applications.saveAndFlush(any())).thenThrow(couldNotSave);
-        doThrow(couldNotDelete).when(registrations).delete(CLIENT_ID);
+        doThrow(couldNotDelete).when(registrations).deleteRegistered(registration);
 
         assertThatThrownBy(() -> service.create(OID, new ApplicationRequest("Case Viewer", List.of())))
             .isSameAs(couldNotSave)

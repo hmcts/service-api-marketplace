@@ -273,6 +273,16 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void removing_a_just_registered_application_should_go_straight_to_its_object_id() {
+        mockEntra.stubFor(delete(urlPathEqualTo("/applications/" + OBJECT_ID)).willReturn(aResponse().withStatus(204)));
+
+        service.deleteRegistered(AppRegistration.registered(OBJECT_ID, CLIENT_ID, "secret", "key", List.of(), null));
+
+        mockEntra.verify(deleteRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID)));
+        mockEntra.verify(0, getRequestedFor(urlPathEqualTo("/applications")));
+    }
+
+    @Test
     void service_principal_that_404s_on_a_stale_replica_should_be_retried_until_it_appears() {
         stubCreateApplication();
         stubAddPassword();

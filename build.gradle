@@ -91,7 +91,6 @@ openApiGenerate {
   generateModelDocumentation = false
   globalProperties = [apis: '', models: '', supportingFiles: 'false']
   schemaMappings = [
-    SessionRequest      : 'uk.gov.hmcts.amp.domain.SessionRequest',
     NewApplication      : 'uk.gov.hmcts.amp.domain.ApplicationRequest',
     ApiAccess           : 'uk.gov.hmcts.amp.domain.ApiAccess',
     NewProductionRequest: 'uk.gov.hmcts.amp.domain.ProductionAccessRequest',

@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,6 +17,7 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 
 import java.util.Map;
 
+import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -73,9 +73,8 @@ class UserEndpointIntegrationTest {
 
     @Test
     void listing_should_not_expose_anything_a_sign_in_does_not() throws Exception {
-        final String signIn = mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"objectId\":\"" + ADA
-                    + "\",\"email\":\"ada.lovelace@hmcts.net\",\"name\":\"Ada Lovelace\"}"))
+        final String signIn = mockMvc.perform(post("/session")
+                .with(signedInAs(ADA, "ada.lovelace@hmcts.net", "Ada Lovelace")))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         final String listing = mockMvc.perform(adminGet(PATH))
@@ -143,8 +142,7 @@ class UserEndpointIntegrationTest {
 
 
     private long signIn(final String oid, final String email, final String name) throws Exception {
-        String body = mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"objectId\":\"" + oid + "\",\"email\":\"" + email + "\",\"name\":\"" + name + "\"}"))
+        String body = mockMvc.perform(post("/session").with(signedInAs(oid, email, name)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();

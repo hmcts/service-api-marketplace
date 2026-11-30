@@ -30,9 +30,9 @@ class TracingFunctionalTest {
 
     @Test
     void an_error_should_carry_the_correlation_id_as_its_trace_id() throws Exception {
-        var response = http.get("/applications", CORRELATION_ID, SENT_ID);
+        var response = http.get("/catalogue/no-such-api", CORRELATION_ID, SENT_ID);
 
-        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.statusCode()).isEqualTo(404);
         assertThat(json(response).path("traceId").asText()).isEqualTo(SENT_ID);
     }
 }

@@ -19,6 +19,7 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 import java.time.LocalDateTime;
 import org.springframework.test.web.servlet.ResultActions;
 
+import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -116,9 +117,9 @@ class SessionIntegrationTest {
         signIn(OID, "{\"email\":\"joe@example.com\"}").andExpect(status().isOk());
         signIn(OTHER_OID, "{\"email\":\"joe@example.com\"}").andExpect(status().isOk());
 
-        mockMvc.perform(get("/applications").header("requestingUserId", OID))
+        mockMvc.perform(get("/applications").with(signedInAs(OID)))
             .andExpect(status().isNotFound());
-        mockMvc.perform(get("/applications").header("requestingUserId", OTHER_OID))
+        mockMvc.perform(get("/applications").with(signedInAs(OTHER_OID)))
             .andExpect(status().isOk());
     }
 
@@ -143,7 +144,30 @@ class SessionIntegrationTest {
     void missing_email_should_be_refused() throws Exception {
         signIn(OID, "{\"name\":\"Joe\"}")
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("Enter a valid email address."));
+            .andExpect(jsonPath("$.error").value("The token carries no usable email address."));
+    }
+
+    @Test
+    void signing_in_without_a_token_should_be_refused() throws Exception {
+        mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"objectId\":\"" + OID + "\",\"email\":\"joe@example.com\"}"))
+            .andExpect(status().isUnauthorized());
+
+        assertThat(users()).isZero();
+    }
+
+    @Test
+    void request_body_should_not_change_which_user_is_signed_in() throws Exception {
+        signIn(OTHER_OID, "{\"email\":\"victim@example.com\"}").andExpect(status().isOk());
+
+        mockMvc.perform(post("/session").with(signedInAs(OID, "attacker@example.com", "Attacker"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"objectId\":\"" + OID + "\",\"email\":\"victim@example.com\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("attacker@example.com"));
+
+        assertThat(users.findByEntraObjectId(OTHER_OID).orElseThrow().getEmail()).isEqualTo("victim@example.com");
+        assertThat(users()).isEqualTo(2);
     }
 
     @Test
@@ -161,9 +185,14 @@ class SessionIntegrationTest {
         assertThat(applicationApis.count()).isZero();
     }
 
-    private ResultActions signIn(final String oid, final String body) throws Exception {
-        final String withObjectId = "{\"objectId\":\"" + oid + "\"," + body.substring(1);
-        return mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON).content(withObjectId));
+    private ResultActions signIn(final String oid, final String claims) throws Exception {
+        return mockMvc.perform(post("/session").with(signedInAs(oid, claim(claims, "email"), claim(claims, "name"))));
+    }
+
+    private static String claim(final String claims, final String name) {
+        final java.util.regex.Matcher found = java.util.regex.Pattern.compile("\"" + name + "\":\"([^\"]*)\"")
+            .matcher(claims);
+        return found.find() ? found.group(1) : null;
     }
 
     private int users() {

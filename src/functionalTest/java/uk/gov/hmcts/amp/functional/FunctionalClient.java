@@ -8,7 +8,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-import static org.assertj.core.api.Assertions.assertThat;
 
 final class FunctionalClient {
 
@@ -33,11 +32,6 @@ final class FunctionalClient {
 
     HttpResponse<String> delete(final String path, final String... headers) throws Exception {
         return send(builder(path, headers).DELETE().build());
-    }
-
-    void signIn(final String objectId, final String email) throws Exception {
-        assertThat(post("/session", "{\"objectId\":\"" + objectId + "\",\"email\":\"" + email + "\"}")
-            .statusCode()).isEqualTo(200);
     }
 
     static JsonNode json(final HttpResponse<String> response) throws Exception {

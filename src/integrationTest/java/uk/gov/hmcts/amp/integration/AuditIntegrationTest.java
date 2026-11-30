@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +21,7 @@ import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
 import uk.gov.hmcts.amp.audit.AuditInterceptor;
 
+import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -87,7 +87,7 @@ class AuditIntegrationTest {
         signIn();
         appender.list.clear();
 
-        mockMvc.perform(delete("/applications/no-such-client").header("requestingUserId", OID))
+        mockMvc.perform(delete("/applications/no-such-client").with(signedInAs(OID)))
             .andExpect(status().isNotFound());
 
         assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
@@ -161,9 +161,7 @@ class AuditIntegrationTest {
 
     private ResultActions signIn() throws Exception {
         return mockMvc.perform(post("/session")
-            .header("X-Correlation-Id", CORRELATION_ID)
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"objectId\":\"" + OID + "\",\"email\":\"joe@example.com\",\"name\":\"Joe Bloggs\"}"));
+            .header("X-Correlation-Id", CORRELATION_ID).with(signedInAs(OID, "joe@example.com", "Joe Bloggs")));
     }
 
     private static MockHttpServletRequestBuilder adminGet(final String uri) {

@@ -19,7 +19,6 @@ import static uk.gov.hmcts.amp.functional.FunctionalClient.REQUESTING_USER_ID;
 class AdminFunctionalTest {
 
     private static final String OID = "00000000-0000-0000-0000-0000000f0005";
-    private static final String EMAIL = "functional-test-admin@amp.example.com";
     // Shaped like a JWT, but signed by nobody: it must never pass for an admin token.
     private static final String FORGED_TOKEN = "Bearer eyJhbGciOiJub25lIn0."
         + "eyJyb2xlcyI6WyJhbXBfYWRtaW4iXX0.";
@@ -42,8 +41,6 @@ class AdminFunctionalTest {
     @ParameterizedTest
     @MethodSource("adminPaths")
     void the_requesting_user_header_alone_should_not_open_an_admin_path(final String path) throws Exception {
-        http.signIn(OID, EMAIL);
-
         assertRefused(http.get(path, REQUESTING_USER_ID, OID));
     }
 

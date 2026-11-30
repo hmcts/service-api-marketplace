@@ -99,6 +99,11 @@ public class EntraAppRegistrationService {
         deleteByObjectId(byClientId(clientId).objectId());
     }
 
+    public void deleteRegistered(final AppRegistration registered) {
+        requireCredential();
+        deleteByObjectId(registered.objectId());
+    }
+
     private void requireCredential() {
         if (!config.credentialConfigured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

@@ -218,7 +218,7 @@ public class ApplicationService {
 
     private void removeOrphan(final AppRegistration registered, final RuntimeException cause) {
         try {
-            registrations.delete(registered.clientId());
+            registrations.deleteRegistered(registered);
             log.warn("Could not record application {}; removed it from Entra", registered.clientId());
         } catch (final RuntimeException cleanupFailed) {
             cause.addSuppressed(cleanupFailed);

@@ -66,6 +66,13 @@ class LocalEntraAppRegistrationServiceTest {
     }
 
     @Test
+    void removing_a_just_registered_application_should_forget_it() {
+        service.deleteRegistered(service.register("amp-user001-case-viewer", List.of()));
+
+        assertThat(service.list()).isEmpty();
+    }
+
+    @Test
     void deleting_should_forget_it_and_deleting_again_should_not_fail() {
         String clientId = service.register("amp-user001-case-viewer", List.of()).clientId();
 

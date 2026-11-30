@@ -9,6 +9,7 @@ import uk.gov.hmcts.amp.domain.SubscriptionKey;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +57,13 @@ public class LocalApimSubscriptionKeyService extends ApimSubscriptionKeyService 
         }
         log.warn("ENTRA_BYPASS: made up APIM subscription {} for {}", name, productId);
         return created.withKeys(key(name, "primary"), key(name, "secondary"));
+    }
+
+    @Override
+    public Optional<SubscriptionKey> find(final String callerObjectId, final String name) {
+        requireCallerOwns(callerObjectId, name);
+        return Optional.ofNullable(subscriptions.get(name))
+            .map(found -> found.withKeys(key(name, "primary"), key(name, "secondary")));
     }
 
     @Override

@@ -121,6 +121,40 @@ class ApimSubscriptionKeyServiceTest {
     }
 
     @Test
+    void finding_a_subscription_should_return_it_with_its_keys() {
+        SubscriptionContract existing = contract(NAME, INSTANCE_SCOPE + "/products/hearing-results");
+        when(subscriptions.get(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenReturn(existing);
+        givenSecretsFor(NAME);
+
+        assertThat(service.find(OID, NAME)).hasValueSatisfying(found -> {
+            assertThat(found.productId()).isEqualTo("hearing-results");
+            assertThat(found.primaryKey()).isEqualTo("primary-key-value");
+        });
+    }
+
+    @Test
+    void finding_a_subscription_azure_does_not_have_should_be_empty() {
+        givenAbsent(ABSENT);
+
+        assertThat(service.find(OID, ABSENT)).isEmpty();
+    }
+
+    @Test
+    void created_key_whose_values_cannot_be_read_should_be_removed_again() {
+        givenAbsent(NAME);
+        SubscriptionContract created = contract(NAME, INSTANCE_SCOPE + "/products/hearing-results");
+        when(subscriptions.createOrUpdate(eq(RESOURCE_GROUP), eq(SERVICE_NAME), eq(NAME), any()))
+            .thenReturn(created);
+        ManagementException azureFailed = azureStatus(500);
+        when(subscriptions.listSecrets(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenThrow(azureFailed);
+
+        assertThatThrownBy(() -> service.create(OID, NAME, "hearing-results"))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(subscriptions).delete(RESOURCE_GROUP, SERVICE_NAME, NAME, "*");
+    }
+
+    @Test
     void reading_key_values_should_return_the_values_and_nothing_else() {
         givenSecretsFor(NAME);
 

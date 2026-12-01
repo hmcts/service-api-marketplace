@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.integration;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ class NotifyFunctionalTest {
     private NotifyService notifyService;
 
     @Test
+    @Tag("AMP-1291")
     void notify_should_send_email_to_requestor() {
         ProductionRequestConsumerEmail template = new ProductionRequestConsumerEmail(
             TEST_EMAIL, "Functional Test",
@@ -54,6 +56,7 @@ class NotifyFunctionalTest {
     }
 
     @Test
+    @Tag("AMP-1390")
     void notify_should_send_email_to_reviewers() {
         ProductionRequestPanelEmail template = new ProductionRequestPanelEmail(
             TEST_EMAIL,
@@ -79,6 +82,7 @@ class NotifyFunctionalTest {
     }
 
     @Test
+    @Tag("AMP-1391")
     void notify_should_send_email_to_the_marketplace_team() {
         ProductionRequestMarketplaceEmail template = new ProductionRequestMarketplaceEmail(
             TEST_EMAIL,

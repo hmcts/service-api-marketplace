@@ -21,6 +21,11 @@ def publishTestReport(String task, String name) {
 withPipeline(type, product, component) {
   disableLegacyDeployment()
 
+  afterAlways('test') {
+    sh './gradlew jiraTraceability'
+    archiveArtifacts artifacts: 'build/reports/jira-traceability.csv', allowEmptyArchive: true
+  }
+
   afterAlways('smoketest:preview') {
     publishTestReport('smoke', 'Smoke Test Report')
   }

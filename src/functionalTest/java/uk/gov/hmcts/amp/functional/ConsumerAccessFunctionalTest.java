@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.functional;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -9,6 +10,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.amp.functional.FunctionalClient.REQUESTING_USER_ID;
 
+@Tag("AMP-1514")
 class ConsumerAccessFunctionalTest {
 
     private static final String OID = "00000000-0000-0000-0000-0000000f0006";

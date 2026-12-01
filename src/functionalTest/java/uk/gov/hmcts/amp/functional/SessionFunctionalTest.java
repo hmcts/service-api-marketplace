@@ -1,9 +1,11 @@
 package uk.gov.hmcts.amp.functional;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("AMP-1514")
 class SessionFunctionalTest {
 
     private static final String CLAIMS = "{\"objectId\":\"00000000-0000-0000-0000-0000000f0001\","

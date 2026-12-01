@@ -1,6 +1,7 @@
 package uk.gov.hmcts.amp.integration;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -83,6 +84,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void subscribing_should_name_the_subscription_from_the_user_appname_and_short_code() throws Exception {
         mockMvc.perform(subscribeTo("slc"))
             .andExpect(status().isCreated())
@@ -98,6 +100,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void subscribing_should_record_the_api_against_the_application() throws Exception {
         mockMvc.perform(subscribeTo("slc")).andExpect(status().isCreated());
 
@@ -111,6 +114,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void the_key_hint_should_be_stored_rather_than_the_key() throws Exception {
         String body = mockMvc.perform(subscribeTo("slc")).andReturn().getResponse().getContentAsString();
 
@@ -120,6 +124,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void an_unknown_short_code_should_be_rejected_before_apim() throws Exception {
         mockMvc.perform(subscribeTo("nope")).andExpect(status().isBadRequest());
 
@@ -128,6 +133,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void subscribing_twice_to_the_same_api_should_conflict() throws Exception {
         mockMvc.perform(subscribeTo("slc")).andExpect(status().isCreated());
 
@@ -137,6 +143,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void subscribing_someone_elses_application_should_be_not_found() throws Exception {
         mockMvc.perform(post(PATH).with(signedInAs(OTHER_OID))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -147,6 +154,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void deleting_the_subscription_should_take_the_row_with_it() throws Exception {
         mockMvc.perform(subscribeTo("slc")).andExpect(status().isCreated());
 
@@ -163,6 +171,7 @@ class ApplicationApiIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1269")
     void deleting_the_application_should_revoke_the_key_not_just_forget_it() throws Exception {
         mockMvc.perform(subscribeTo("slc")).andExpect(status().isCreated());
         stubApplicationList();

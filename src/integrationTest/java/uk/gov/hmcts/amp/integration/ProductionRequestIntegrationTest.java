@@ -2,6 +2,7 @@ package uk.gov.hmcts.amp.integration;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -93,6 +94,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1260")
     void submitting_should_return_a_reference_and_record_the_request() throws Exception {
         createApplication(OWNER_OID);
 
@@ -108,6 +110,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1332")
     void the_long_answers_should_take_two_thousand_characters() throws Exception {
         createApplication(OWNER_OID);
 
@@ -119,6 +122,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1332")
     void an_answer_past_two_thousand_characters_should_say_so_rather_than_be_cut_short() throws Exception {
         createApplication(OWNER_OID);
 
@@ -131,6 +135,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1291")
     void submitting_should_email_the_requester_with_the_reference_it_minted() throws Exception {
         createApplication(OWNER_OID);
 
@@ -174,6 +179,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1390")
     void the_panel_should_be_sent_the_answers_without_the_requester_copied() throws Exception {
         createApplication(OWNER_OID);
         subscribedTo("slc");
@@ -196,6 +202,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1390")
     void the_review_email_should_carry_the_triage_answers_as_wording_not_as_slugs() throws Exception {
         createApplication(OWNER_OID);
 
@@ -216,6 +223,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1286")
     void submitting_should_send_the_requester_the_panel_and_the_team_one_email_each() throws Exception {
         createApplication(OWNER_OID);
 
@@ -226,6 +234,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1391")
     void the_team_email_should_go_to_the_team_inbox_and_say_a_request_arrived() throws Exception {
         createApplication(OWNER_OID);
 
@@ -243,6 +252,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1332")
     void second_request_for_the_same_application_should_conflict() throws Exception {
         createApplication(OWNER_OID);
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
@@ -294,6 +304,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1260")
     void listing_should_show_only_the_callers_own_requests() throws Exception {
         createApplication(OWNER_OID);
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
@@ -333,6 +344,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1260")
     void naming_someone_elses_application_should_be_rejected_and_stored_nowhere() throws Exception {
         createApplication(OWNER_OID);
 
@@ -377,6 +389,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1370")
     void the_triage_answers_should_be_stored_and_read_back() throws Exception {
         createApplication(OWNER_OID);
         final String reference = reference(post(PATH).with(signedInAs(OWNER_OID))
@@ -394,6 +407,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1370")
     void data_leaving_the_requesters_own_team_should_need_an_explanation() throws Exception {
         createApplication(OWNER_OID);
 
@@ -407,6 +421,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1370")
     void the_requesters_own_team_alone_should_need_no_explanation() throws Exception {
         createApplication(OWNER_OID);
 
@@ -419,6 +434,7 @@ class ProductionRequestIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1370")
     void combining_the_data_should_need_a_description_and_unsure_should_count_as_combining()
         throws Exception {
         createApplication(OWNER_OID);

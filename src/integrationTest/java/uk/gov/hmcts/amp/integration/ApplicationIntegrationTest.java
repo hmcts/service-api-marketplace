@@ -1,6 +1,7 @@
 package uk.gov.hmcts.amp.integration;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -72,6 +73,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1268")
+    @Tag("AMP-1375")
     void creating_should_return_the_secret_once_and_record_the_application() throws Exception {
         stubRegistration();
 
@@ -88,6 +91,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1257")
     void listing_should_show_only_the_callers_own_applications() throws Exception {
         create(OWNER_OID, "Case Viewer");
 
@@ -102,6 +106,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1257")
     void reading_someone_elses_application_should_be_404() throws Exception {
         create(OWNER_OID, "Case Viewer");
 
@@ -122,6 +127,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1257")
     void deleting_someone_elses_application_should_be_not_found_and_change_nothing() throws Exception {
         create(OWNER_OID, "Case Viewer");
         stubApplicationDelete();
@@ -135,6 +141,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1268")
     void deleting_your_own_application_should_remove_it_from_entra_and_the_table() throws Exception {
         create(OWNER_OID, "Case Viewer");
         stubApplicationList();
@@ -149,6 +156,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1268")
     void granting_a_role_should_answer_no_content() throws Exception {
         create(OWNER_OID, "Case Viewer");
         stubServicePrincipals();
@@ -162,6 +170,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1268")
     void granting_a_role_on_someone_elses_application_should_not_reach_entra() throws Exception {
         create(OWNER_OID, "Case Viewer");
         stubServicePrincipals();
@@ -175,6 +184,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1259")
     void the_same_name_twice_should_conflict_without_creating_anything() throws Exception {
         create(OWNER_OID, "Case Viewer");
 
@@ -186,6 +196,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1259")
     void two_users_should_be_able_to_use_the_same_name() throws Exception {
         create(OWNER_OID, "Case Viewer");
         stubRegistrationAs("77777777-7777-7777-7777-777777777777", "client-other");
@@ -207,6 +218,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1259")
     void name_under_eight_characters_should_be_rejected() throws Exception {
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Reports\"}"))
@@ -219,6 +231,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1259")
     void name_with_punctuation_should_be_rejected_before_entra() throws Exception {
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"My App!! (v2)\"}"))
@@ -228,6 +241,7 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1259")
     void api_nobody_publishes_should_be_refused_before_entra() throws Exception {
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Case Viewer\",\"apis\":[\"nope\"]}"))

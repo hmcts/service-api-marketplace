@@ -2,6 +2,7 @@ package uk.gov.hmcts.amp.integration;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -72,6 +73,7 @@ class AdminEndpointIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1423")
     void an_admin_should_see_every_active_user_newest_first() throws Exception {
         mockMvc.perform(adminGet(USERS))
             .andExpect(status().isOk())
@@ -96,6 +98,7 @@ class AdminEndpointIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1423")
     void the_list_should_count_each_users_applications() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         applications.save(application(grace, "Case Viewer", "client-1"));
@@ -115,6 +118,7 @@ class AdminEndpointIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1421")
     void user_who_is_not_an_admin_should_be_refused() throws Exception {
         mockMvc.perform(nonAdminGet(USERS))
             .andExpect(status().isForbidden());
@@ -122,6 +126,7 @@ class AdminEndpointIntegrationTest {
 
 
     @Test
+    @Tag("AMP-1423")
     void an_admin_should_see_one_user_with_their_applications_and_requests() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
@@ -201,6 +206,7 @@ class AdminEndpointIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1419")
     void an_admin_should_see_every_application_newest_first() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
@@ -229,6 +235,7 @@ class AdminEndpointIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1419")
     void an_admin_should_see_one_application_with_its_apis_and_latest_request() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));

@@ -1,6 +1,7 @@
 package uk.gov.hmcts.amp.functional;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,6 +19,7 @@ class CatalogueApiFunctionalTest {
     private final FunctionalClient http = new FunctionalClient();
 
     @Test
+    @Tag("AMP-646")
     void the_list_should_carry_every_api_ordered_by_title_with_a_summary() throws Exception {
         var response = http.get("/catalogue");
 
@@ -34,6 +36,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void the_list_should_leave_out_what_the_detail_page_is_for() throws Exception {
         for (JsonNode api : json(http.get("/catalogue"))) {
             assertThat(api.has("description")).isFalse();
@@ -45,6 +48,7 @@ class CatalogueApiFunctionalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"slc", "rcc", "pcd", "dl"})
+    @Tag("AMP-1307")
     void each_api_should_carry_what_a_consumer_asks_for_a_token_on(final String shortCode) throws Exception {
         var api = json(http.get("/catalogue/" + shortCode));
 
@@ -54,6 +58,7 @@ class CatalogueApiFunctionalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"slc", "rcc", "pcd", "dl"})
+    @Tag("AMP-1389")
     void each_api_should_link_to_its_try_it_now_page_in_the_developer_portal(final String shortCode)
         throws Exception {
         var api = json(http.get("/catalogue/" + shortCode));
@@ -65,6 +70,7 @@ class CatalogueApiFunctionalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"slc", "rcc", "pcd", "dl"})
+    @Tag("AMP-646")
     void each_api_should_have_a_description_even_when_the_portal_cannot_be_read(final String shortCode)
         throws Exception {
         var response = http.get("/catalogue/" + shortCode);
@@ -86,6 +92,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void an_api_nobody_publishes_should_be_not_found() throws Exception {
         var response = http.get("/catalogue/nonsense");
 

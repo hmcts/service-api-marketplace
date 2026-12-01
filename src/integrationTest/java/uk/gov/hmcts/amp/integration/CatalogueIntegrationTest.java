@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.integration;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +36,7 @@ class CatalogueIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
+    @Tag("AMP-646")
     void the_list_should_carry_what_the_catalogue_pages_show() throws Exception {
         mockMvc.perform(get(PATH))
             .andExpect(status().isOk())
@@ -49,6 +51,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void the_list_should_be_ordered_by_title_so_the_page_needs_no_sort() throws Exception {
         mockMvc.perform(get(PATH))
             .andExpect(jsonPath("$[0].title").value("Crime Defendant Details"))
@@ -58,6 +61,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void the_list_should_leave_out_what_the_detail_page_is_for() throws Exception {
         mockMvc.perform(get(PATH))
             .andExpect(jsonPath("$[3].description").doesNotExist())
@@ -68,6 +72,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void one_api_should_add_the_description_and_the_links() throws Exception {
         mockMvc.perform(get(PATH + "/slc"))
             .andExpect(status().isOk())
@@ -82,6 +87,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1389")
     void one_api_should_link_to_its_page_in_the_developer_portal() throws Exception {
         // The Try It Now API, not apim_api_name: that names the real API, which a sandbox
         // consumer cannot call.
@@ -95,6 +101,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1389")
     void an_api_with_no_try_it_now_api_should_be_published_without_a_portal_link() throws Exception {
         mockMvc.perform(get(PATH + "/rcc"))
             .andExpect(status().isOk())
@@ -102,6 +109,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1307")
     void one_api_should_carry_what_a_consumer_asks_for_a_token_on() throws Exception {
         mockMvc.perform(get(PATH + "/slc"))
             .andExpect(jsonPath("$.resourceAppId").value(SLC_RESOURCE_APP_ID))
@@ -142,6 +150,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void an_api_nobody_publishes_should_be_not_found() throws Exception {
         mockMvc.perform(get(PATH + "/nonsense"))
             .andExpect(status().isNotFound())
@@ -149,6 +158,7 @@ class CatalogueIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-646")
     void the_catalogue_should_need_no_requesting_user() throws Exception {
         mockMvc.perform(get(PATH)).andExpect(status().isOk());
         mockMvc.perform(get(PATH + "/slc")).andExpect(status().isOk());

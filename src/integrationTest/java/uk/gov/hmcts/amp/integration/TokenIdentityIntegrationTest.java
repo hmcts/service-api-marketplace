@@ -16,6 +16,7 @@ import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "admin.auth.issuer-override=" + TokenIdentityIntegrationTest.ISSUER})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = TestContainersInitialise.class)
+@Tag("AMP-1514")
 class TokenIdentityIntegrationTest {
 
     static final String AUDIENCE = "the-web-app";

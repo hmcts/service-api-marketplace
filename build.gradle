@@ -127,6 +127,14 @@ tasks.withType(Test).configureEach {
   useJUnitPlatform()
   failFast = true
 
+  // ./gradlew integration -PincludeTags=AMP-1491 runs only the tests tagged with that story
+  if (project.hasProperty('includeTags')) {
+    useJUnitPlatform {
+      includeTags(*project.property('includeTags').toString().split(','))
+    }
+    failOnNoDiscoveredTests = false
+  }
+
   testLogging {
     exceptionFormat = 'full'
   }
@@ -152,6 +160,52 @@ tasks.register('smoke', Test) {
   group = "Verification"
   testClassesDirs = sourceSets.smokeTest.output.classesDirs
   classpath = sourceSets.smokeTest.runtimeClasspath
+}
+
+tasks.register('jiraTraceability') {
+  description = "Lists the Jira story each tagged integration and functional test covers"
+  group = "Verification"
+  def suites = ['integrationTest', 'functionalTest']
+  def sources = suites.collectEntries { suite -> [suite, fileTree("src/${suite}/java") { include '**/*.java' }] }
+  def report = layout.buildDirectory.file('reports/jira-traceability.csv')
+  def root = projectDir
+  inputs.files(sources.values())
+  outputs.file(report)
+
+  doLast {
+    def rows = []
+    sources.each { suite, files ->
+      files.files.sort().each { file ->
+        def pending = []
+        def classStories = []
+        def isTest = false
+        file.eachLine { line ->
+          def text = line.trim()
+          def story = text =~ /^@Tag\("(AMP-\d+)"\)/
+          if (story) {
+            pending << story[0][1]
+          } else if (text ==~ /^@(Test|ParameterizedTest|RepeatedTest)\b.*/) {
+            isTest = true
+          } else if (text =~ /\bclass\s+\w+/ && classStories.isEmpty() && !text.startsWith('//')) {
+            classStories = pending
+            pending = []
+          } else if (isTest && text =~ /\bvoid\s+\w+\s*\(/) {
+            def method = (text =~ /\bvoid\s+(\w+)\s*\(/)[0][1]
+            (classStories + pending).unique().each { key ->
+              rows << [key, suite.replace('Test', ''), root.toPath().relativize(file.toPath()).toString(), method]
+            }
+            pending = []
+            isTest = false
+          }
+        }
+      }
+    }
+    rows.sort { a, b -> (a[0].substring(4) as int) <=> (b[0].substring(4) as int) ?: a[2] <=> b[2] ?: a[3] <=> b[3] }
+    def out = report.get().asFile
+    out.parentFile.mkdirs()
+    out.text = (["story,suite,file,test"] + rows.collect { it.join(',') }).join('\n') + '\n'
+    logger.lifecycle("${rows.size()} story links covering ${rows*.getAt(0).unique().size()} stories: ${out}")
+  }
 }
 
 jacocoTestReport {

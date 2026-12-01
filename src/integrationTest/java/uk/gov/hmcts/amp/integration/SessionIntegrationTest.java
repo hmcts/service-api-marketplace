@@ -2,6 +2,7 @@ package uk.gov.hmcts.amp.integration;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +55,7 @@ class SessionIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1252")
     void first_sign_in_should_create_an_active_user() throws Exception {
         signIn(OID, "{\"email\":\"Joe@Example.com\",\"name\":\"Joe Bloggs\"}")
             .andExpect(status().isOk())
@@ -70,6 +72,7 @@ class SessionIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1252")
     void signing_in_again_should_update_the_same_user_from_entra() throws Exception {
         final String first = signIn(OID, "{\"email\":\"joe@example.com\",\"name\":\"Joe\"}")
             .andReturn().getResponse().getContentAsString();
@@ -148,6 +151,7 @@ class SessionIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1514")
     void signing_in_without_a_token_should_be_refused() throws Exception {
         mockMvc.perform(post("/session").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"objectId\":\"" + OID + "\",\"email\":\"joe@example.com\"}"))
@@ -157,6 +161,7 @@ class SessionIntegrationTest {
     }
 
     @Test
+    @Tag("AMP-1514")
     void request_body_should_not_change_which_user_is_signed_in() throws Exception {
         signIn(OTHER_OID, "{\"email\":\"victim@example.com\"}").andExpect(status().isOk());
 

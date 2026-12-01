@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.functional;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -16,6 +17,7 @@ import static uk.gov.hmcts.amp.functional.FunctionalClient.REQUESTING_USER_ID;
  * <p>An admin being served is proven end to end by the web's admin journeys, which sign in as the
  * Entra admin test account in AAT.
  */
+@Tag("AMP-1460")
 class AdminFunctionalTest {
 
     private static final String OID = "00000000-0000-0000-0000-0000000f0005";

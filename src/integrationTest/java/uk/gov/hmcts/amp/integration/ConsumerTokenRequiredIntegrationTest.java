@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.integration;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = TestContainersInitialise.class)
+@Tag("AMP-1514")
 class ConsumerTokenRequiredIntegrationTest {
 
     private static final String OID = "aaaaaaaa-1111-2222-3333-444444444444";

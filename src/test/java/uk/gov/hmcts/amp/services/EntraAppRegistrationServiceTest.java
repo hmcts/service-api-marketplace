@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -42,6 +43,7 @@ class EntraAppRegistrationServiceTest {
     private static final String OBJECT_ID = "11111111-1111-1111-1111-111111111111";
     private static final String CLIENT_ID = "22222222-2222-2222-2222-222222222222";
     private static final String KEY_ID = "33333333-3333-3333-3333-333333333333";
+    private static final String OLD_KEY_ID = "77777777-7777-7777-7777-777777777777";
     private static final String API_SP_ID = "44444444-4444-4444-4444-444444444444";
     private static final String CONSUMER_SP_ID = "55555555-5555-5555-5555-555555555555";
     private static final String ROLE_ID = "66666666-6666-6666-6666-666666666666";
@@ -259,6 +261,50 @@ class EntraAppRegistrationServiceTest {
         List<AppRegistration> found = service.list();
 
         assertThat(found).extracting(AppRegistration::displayName).containsExactly("page one", "page two");
+    }
+
+    @Test
+    void regenerating_a_secret_should_add_the_new_one_before_removing_the_old() {
+        stubApplicationList();
+        stubAddPassword();
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        assertThat(regenerated.clientSecret()).isEqualTo("the-secret-shown-once");
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
+    }
+
+    @Test
+    void regenerating_a_secret_that_cannot_replace_the_old_one_should_take_the_new_one_away() {
+        stubApplicationList();
+        stubAddPassword();
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(OLD_KEY_ID)).willReturn(aResponse().withStatus(403)));
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(KEY_ID)).willReturn(aResponse().withStatus(204)));
+
+        assertThatThrownBy(() -> service.regenerateSecret(CLIENT_ID, OLD_KEY_ID))
+            .isInstanceOf(ResponseStatusException.class);
+
+        // The old secret is the one the consumer still holds, so the unused replacement goes.
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(KEY_ID)));
+    }
+
+    @Test
+    void regenerating_a_secret_for_an_unknown_client_id_should_not_add_one() {
+        mockEntra.stubFor(get(urlPathEqualTo("/applications")).willReturn(json("{\"value\":[]}")));
+
+        assertThatThrownBy(() -> service.regenerateSecret(CLIENT_ID, OLD_KEY_ID))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+
+        mockEntra.verify(0, postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
     }
 
     @Test

@@ -13,6 +13,7 @@ import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.AppRegistration;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.ApplicationRequest;
+import uk.gov.hmcts.amp.domain.ApplicationResponse;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
 import uk.gov.hmcts.amp.entity.ApplicationEntity;
@@ -25,6 +26,7 @@ import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,6 +47,7 @@ class ApplicationServiceTest {
     private static final String OID = "aaaaaaaa-1111-2222-3333-444444444444";
     private static final String CLIENT_ID = "22222222-2222-2222-2222-222222222222";
     private static final Instant NOW = Instant.parse("2026-10-15T12:00:00Z");
+    private static final OffsetDateTime NOW_UTC = NOW.atOffset(ZoneOffset.UTC);
     private static final String TENANT_ID = "d44f885c-4fac-47bf-afde-d7d861ec4d7b";
     private static final String RESOURCE_APP_ID = "99999999-9999-9999-9999-999999999999";
     private static final String SUBSCRIPTION = "amp-user001-case-viewer-slc";
@@ -113,6 +116,76 @@ class ApplicationServiceTest {
 
         assertThat(service.create(OID, new ApplicationRequest("Case Viewer", List.of())).tenantId())
             .isEqualTo(TENANT_ID);
+    }
+
+    @Test
+    void regenerating_a_secret_should_return_it_once_and_record_the_new_hint_and_expiry() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretHint("old");
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(clockService.nowOffsetUTC()).thenReturn(NOW_UTC);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0"))
+            .thenReturn(registered("Uc6Q~brand-new", OffsetDateTime.parse("2028-11-26T10:15:30Z")));
+        when(applications.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
+
+        ApplicationResponse response = service.regenerateSecret(OID, CLIENT_ID);
+
+        assertThat(response.clientSecret()).isEqualTo("Uc6Q~brand-new");
+        assertThat(response.secretHint()).isEqualTo("Uc6");
+        assertThat(response.secretExpiresAt()).isEqualTo(LocalDateTime.parse("2028-11-26T10:15:30"));
+        assertThat(application.getSecretKeyId()).isEqualTo("key-1");
+    }
+
+    @Test
+    void regenerating_a_secret_should_leave_the_client_id_alone() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(clockService.nowOffsetUTC()).thenReturn(NOW_UTC);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0")).thenReturn(registered("Uc6Q~brand-new", null));
+        when(applications.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
+
+        assertThat(service.regenerateSecret(OID, CLIENT_ID).clientId()).isEqualTo(CLIENT_ID);
+        assertThat(application.getClientId()).isEqualTo(CLIENT_ID);
+    }
+
+    @Test
+    void regenerating_a_secret_on_someone_elses_application_should_not_reach_entra() {
+        UserEntity caller = signedIn();
+        UserEntity owner = new UserEntity();
+        owner.setId(2L);
+        when(users.requireSignedIn(OID)).thenReturn(caller);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(owner)));
+
+        assertThatThrownBy(() -> service.regenerateSecret(OID, CLIENT_ID))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+
+        verify(registrations, never()).regenerateSecret(any(), any());
+    }
+
+    @Test
+    void secret_entra_refuses_to_replace_should_leave_the_row_as_it_was() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretHint("old");
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0"))
+            .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Entra said no."));
+
+        assertThatThrownBy(() -> service.regenerateSecret(OID, CLIENT_ID))
+            .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(application.getSecretHint()).isEqualTo("old");
+        assertThat(application.getSecretKeyId()).isEqualTo("key-0");
+        verify(applications, never()).saveAndFlush(any());
     }
 
     @Test

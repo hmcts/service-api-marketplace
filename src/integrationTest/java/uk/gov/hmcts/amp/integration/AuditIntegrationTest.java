@@ -100,6 +100,23 @@ class AuditIntegrationTest {
     }
 
     @Test
+    void regenerating_a_secret_should_record_who_did_it_and_which_application() throws Exception {
+        signIn();
+        appender.list.clear();
+
+        mockMvc.perform(post("/applications/no-such-client/secret").with(signedInAs(OID)))
+            .andExpect(status().isNotFound());
+
+        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
+            .containsEntry("audit_action", "CONSUMER_APPLICATION_SECRET_REGENERATED")
+            .containsEntry("audit_actor_oid", OID)
+            .containsEntry("audit_target", "no-such-client")
+            .containsEntry("audit_outcome", "FAILURE")
+            .containsEntry("audit_status", "404")
+            .containsEntry("audit_endpoint", "POST /applications/{clientId}/secret"));
+    }
+
+    @Test
     void an_admin_viewing_users_should_write_an_audit_line_for_the_list_and_for_the_user() throws Exception {
         signIn();
         final UserEntity admin = users.findByEntraObjectId(OID).orElseThrow();

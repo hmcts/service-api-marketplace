@@ -65,6 +65,18 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     }
 
     @Override
+    public AppRegistration regenerateSecret(final String clientId, final String replacedKeyId) {
+        AppRegistration existing = registrations.get(clientId);
+        if (existing == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No application with client id " + clientId);
+        }
+        log.warn("ENTRA_BYPASS: made up a replacement secret for {}", clientId);
+        return AppRegistration.registered(existing.objectId(), clientId, "local~" + UUID.randomUUID(),
+            UUID.randomUUID().toString(), List.copyOf(roles.getOrDefault(clientId, List.of())),
+            OffsetDateTime.now(ZoneOffset.UTC).plusYears(SECRET_YEARS));
+    }
+
+    @Override
     public void delete(final String clientId) {
         registrations.remove(clientId);
         roles.remove(clientId);

@@ -32,6 +32,7 @@ import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubApplicati
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubNoApplications;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRegistration;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRegistrationAs;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubSecretRegeneration;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.wireMockGraph;
 
 /** /applications against WireMock, with the ownership boundary the -new endpoints do not have. */
@@ -85,6 +86,39 @@ class ApplicationIntegrationTest {
             .andExpect(jsonPath("$.clientSecret").value("the-secret-shown-once"));
 
         wireMockGraph().verify(postRequestedFor(urlPathEqualTo("/applications")));
+    }
+
+    @Test
+    void regenerating_should_return_the_new_secret_once_and_leave_everything_else() throws Exception {
+        create(OWNER_OID, "Case Viewer");
+        stubApplicationList();
+        stubSecretRegeneration();
+
+        mockMvc.perform(post(PATH + "/" + CLIENT_ID + "/secret").with(signedInAs(OWNER_OID)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.clientSecret").value("Uc6Q~the-replacement"))
+            .andExpect(jsonPath("$.secretHint").value("Uc6"))
+            .andExpect(jsonPath("$.secretExpiresAt").value("2028-11-26T10:15:30"));
+
+        wireMockGraph().verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword")));
+        mockMvc.perform(get(PATH + "/" + CLIENT_ID).with(signedInAs(OWNER_OID)))
+            .andExpect(jsonPath("$.clientId").value(CLIENT_ID))
+            .andExpect(jsonPath("$.secretHint").value("Uc6"))
+            .andExpect(jsonPath("$.clientSecret").doesNotExist());
+    }
+
+    @Test
+    void regenerating_someone_elses_secret_should_be_not_found_and_reach_no_further() throws Exception {
+        create(OWNER_OID, "Case Viewer");
+        stubApplicationList();
+        stubSecretRegeneration();
+
+        mockMvc.perform(post(PATH + "/" + CLIENT_ID + "/secret").with(signedInAs(OTHER_OID)))
+            .andExpect(status().isNotFound());
+
+        wireMockGraph().verify(0, postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword")));
+        mockMvc.perform(get(PATH + "/" + CLIENT_ID).with(signedInAs(OWNER_OID)))
+            .andExpect(jsonPath("$.secretHint").value("the"));
     }
 
     @Test

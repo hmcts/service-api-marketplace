@@ -16,6 +16,7 @@ import uk.gov.hmcts.amp.openapi.model.CatalogueEntry;
 import uk.gov.hmcts.amp.openapi.model.ApiSubscription;
 import uk.gov.hmcts.amp.openapi.model.Application;
 import uk.gov.hmcts.amp.openapi.model.CreatedApplication;
+import uk.gov.hmcts.amp.openapi.model.RegeneratedSecret;
 import uk.gov.hmcts.amp.openapi.model.ProductionRequest;
 import uk.gov.hmcts.amp.openapi.model.ProductionRequestDetail;
 import uk.gov.hmcts.amp.openapi.model.SubscriptionKey;
@@ -59,6 +60,8 @@ public interface ResponseMapper {
     List<Application> toApplications(List<ApplicationResponse> applications);
 
     CreatedApplication toCreatedApplication(ApplicationResponse application);
+
+    RegeneratedSecret toRegeneratedSecret(ApplicationResponse application);
 
     ProductionRequest toProductionRequest(ProductionAccessResponse request);
 

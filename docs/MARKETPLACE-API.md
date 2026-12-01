@@ -54,15 +54,19 @@ Every one carries `requestingUserId` — the caller's Entra object id, in the he
 | GET | `/applications/{clientId}` | 200 400 404 | |
 | DELETE | `/applications/{clientId}` | 204 400 404 502 | |
 | POST | `/applications/{clientId}/roles` | 204 400 404 500 502 503 | One call per API |
+| POST | `/applications/{clientId}/secret` | 200 400 404 502 503 | The only other response with a secret |
 | GET | `/applications/{clientId}/keys/{api}` | 200 400 404 501 502 | Not built: 501 |
 
 **Create grants the roles of the APIs asked for**, and removes the registration again if a grant
 fails. `/roles` grants one more API's role to an existing application, one call per API.
 
-**`clientSecret` appears in exactly one response**, the 201 from create. Entra returns it once and
-has no call that reads it back, so a lost secret means regenerating rather than looking it up. A
-subscription key is the opposite: always recoverable from APIM, through
-`/apim/subscription-keys/{name}/values`.
+**`clientSecret` appears in two responses**, the 201 from create and the 200 from
+`/secret`. Entra returns it once and has no call that reads it back, so a lost secret means
+regenerating rather than looking it up. A subscription key is the opposite: always recoverable
+from APIM, through `/apim/subscription-keys/{name}/values`.
+
+**Regenerating adds the new secret before removing the old**, so a failure at either step leaves
+the old one working. Once it succeeds the old secret stops working straight away.
 
 **404, not 403, for someone else's application.** A 403 confirms it exists and belongs to somebody.
 

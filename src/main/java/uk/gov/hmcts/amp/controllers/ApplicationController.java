@@ -15,6 +15,7 @@ import uk.gov.hmcts.amp.openapi.api.ApplicationsApi;
 import uk.gov.hmcts.amp.openapi.model.ApiKey;
 import uk.gov.hmcts.amp.openapi.model.Application;
 import uk.gov.hmcts.amp.openapi.model.CreatedApplication;
+import uk.gov.hmcts.amp.openapi.model.RegeneratedSecret;
 import uk.gov.hmcts.amp.services.ApplicationService;
 
 import java.util.List;
@@ -60,6 +61,13 @@ public class ApplicationController implements ApplicationsApi {
     public void revokeRole(final String clientId, final String api) {
         log.info("Revoke access to {} for application {}", api, clientId);
         applications.revokeAccess(caller.objectId(), clientId, api);
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.CONSUMER_APPLICATION_SECRET_REGENERATED, target = "#clientId")
+    public RegeneratedSecret regenerateSecret(final String clientId) {
+        log.info("Regenerate the client secret for application {}", clientId);
+        return mapper.toRegeneratedSecret(applications.regenerateSecret(caller.objectId(), clientId));
     }
 
     @Override

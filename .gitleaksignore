@@ -1,0 +1,18 @@
+# Reviewed false positives: Azure subscription and tenant IDs, Notify template IDs and test-only values.
+1a01d668ff95ca3ebe134ac21ff24ce09baa408b:src/test/java/uk/gov/hmcts/cp/config/AppConfigTest.java:generic-api-key:114
+1a01d668ff95ca3ebe134ac21ff24ce09baa408b:src/test/java/uk/gov/hmcts/cp/services/TokenServiceTest.java:generic-api-key:33
+201567e67532b77036d8f50b99c0fe19bc66c527:infrastructure/prod.tfvars:generic-api-key:4
+367ec37da3209b5d6a18672f897499b794165df3:Jenkinsfile_CNP:generic-api-key:34
+7d827174d72aaad7c3941fdac8ba4a58a75f622d:charts/apim-marketplace/values.yaml:generic-api-key:14
+7d827174d72aaad7c3941fdac8ba4a58a75f622d:src/test/java/uk/gov/hmcts/cp/integration/AccountIntegrationTest.java:generic-api-key:35
+97f441739ddc1c611ff8f765cafd43bffa28b816:src/test/java/uk/gov/hmcts/cp/integration/AccountAndApplicationIntegrationTest.java:generic-api-key:40
+a5ccd78be93c7335f9bd5494f6678eced234e243:charts/apim-marketplace/values.aat.template.yaml:generic-api-key:10
+a5ccd78be93c7335f9bd5494f6678eced234e243:charts/apim-marketplace/values.aat.template.yaml:generic-api-key:9
+a5ccd78be93c7335f9bd5494f6678eced234e243:charts/apim-marketplace/values.preview.template.yaml:generic-api-key:10
+a5ccd78be93c7335f9bd5494f6678eced234e243:charts/apim-marketplace/values.preview.template.yaml:generic-api-key:9
+c3dc10071b03a58a0218a517fbbd9b211bfbc511:APIM-SUBSCRIPTION-KEYS.md:generic-api-key:141
+cb19bcfc3be3f56d213c62150a02e2784411d0f5:APIM-SUBSCRIPTION-KEYS.md:generic-api-key:145
+cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/aat.tfvars:generic-api-key:5
+cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/demo.tfvars:generic-api-key:1
+cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/prod.tfvars:generic-api-key:1
+cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/sandbox.tfvars:generic-api-key:6

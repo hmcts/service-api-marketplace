@@ -21,7 +21,7 @@ variable "tenant_id" {}
 variable "jenkins_AAD_objectId" {}
 
 variable "team_contact" {
-  default = "#api-marketplace-tech"
+  default = "#amp-ci-alerts"
 }
 
 variable "managed_identity_object_id" {

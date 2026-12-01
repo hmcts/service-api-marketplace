@@ -123,6 +123,34 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void granting_a_role_the_application_already_holds_should_count_as_granted() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
+            "Permission being assigned already exists on the object")));
+        stubAssignments("""
+            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
+            .formatted(ROLE_ID, API_SP_ID));
+
+        service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(1, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+    }
+
+    @Test
+    void refused_grant_the_application_does_not_hold_should_still_fail() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
+            "Not a valid reference update.")));
+        stubAssignments("{\"value\":[]}");
+
+        assertThatThrownBy(() -> service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
     void revoking_a_role_should_delete_the_assignment_from_the_apis_service_principal() {
         stubServicePrincipalLookups();
         stubApiRoles();
@@ -428,6 +456,11 @@ class EntraAppRegistrationServiceTest {
     private void stubAssignments(final String body) {
         mockEntra.stubFor(get(urlPathEqualTo("/servicePrincipals/" + CONSUMER_SP_ID + "/appRoleAssignments"))
             .willReturn(json(body)));
+    }
+
+    private ResponseDefinitionBuilder graphError(final int status, final String message) {
+        return aResponse().withStatus(status).withHeader("Content-Type", "application/json")
+            .withBody("{\"error\":{\"code\":\"Request_BadRequest\",\"message\":\"" + message + "\"}}");
     }
 
     private ResponseDefinitionBuilder json(final String body) {

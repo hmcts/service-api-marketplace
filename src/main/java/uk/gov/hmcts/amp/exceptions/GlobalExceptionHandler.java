@@ -15,7 +15,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -47,16 +46,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleConstraintViolation(final ConstraintViolationException exception) {
         final String message = exception.getConstraintViolations().stream()
             .map(violation -> parameterName(violation) + " " + violation.getMessage() + ".")
-            .distinct()
-            .collect(Collectors.joining(" "));
-        log.warn("Request rejected by parameter validation: {}", message);
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse(message));
-    }
-
-    @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ErrorResponse> handleParameterNotValid(final HandlerMethodValidationException exception) {
-        final String message = exception.getAllErrors().stream()
-            .map(error -> error.getDefaultMessage())
             .distinct()
             .collect(Collectors.joining(" "));
         log.warn("Request rejected by parameter validation: {}", message);

@@ -14,8 +14,10 @@ import uk.gov.hmcts.amp.openapi.model.AdminProductionRequestSummary;
 import uk.gov.hmcts.amp.openapi.model.AdminUser;
 import uk.gov.hmcts.amp.openapi.model.AdminUserDetail;
 import uk.gov.hmcts.amp.openapi.model.AuditEventPage;
+import uk.gov.hmcts.amp.openapi.model.User;
 import uk.gov.hmcts.amp.services.AdminService;
 import uk.gov.hmcts.amp.services.AuditEventService;
+import uk.gov.hmcts.amp.services.UserService;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -27,6 +29,7 @@ public class AdminController implements AdminApi {
 
     private final AdminService admin;
     private final AuditEventService auditEvents;
+    private final UserService users;
     private final ResponseMapper mapper;
 
     @Override
@@ -41,6 +44,20 @@ public class AdminController implements AdminApi {
     public AdminUserDetail getAdminUser(final Long userId) {
         log.info("Read user {} for an admin", userId);
         return mapper.toAdminUserDetail(admin.getUser(userId));
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.ADMIN_USERS_LISTED)
+    public List<User> listUsers() {
+        log.info("List marketplace users");
+        return mapper.toUsers(users.list());
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.ADMIN_USER_VIEWED, target = "#userId")
+    public User getUser(final String userId) {
+        log.info("Read marketplace user {}", userId);
+        return mapper.toUser(users.get(userId));
     }
 
     @Override

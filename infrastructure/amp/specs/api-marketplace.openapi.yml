@@ -35,10 +35,10 @@ tags:
     description: Service root and health
   - name: session
     description: Recording the person Entra has signed in
-  - name: users
-    description: Who has signed in, for support and debugging
   - name: admin
     description: Read-only views for the Marketplace Team. Admins only
+  - name: internal
+    description: Not part of the public API. Used only by the Marketplace Team
   - name: applications
     description: Entra application registrations and their APIM subscriptions
   - name: production-requests
@@ -127,7 +127,7 @@ paths:
         /admin/users leave out. A user is only ever created by signing
         in. Carries no secret of any kind.
       operationId: listUsers
-      tags: [users]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -153,7 +153,7 @@ paths:
         you will be holding when a call has come back "Sign in again". Admins
         only.
       operationId: getUser
-      tags: [users]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -189,7 +189,7 @@ paths:
         Every user whose status is ACTIVE, newest first, with how many
         applications each has made. Admins only.
       operationId: listAdminUsers
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -215,7 +215,7 @@ paths:
         the one given on their latest production credentials request. Admins
         only.
       operationId: getAdminUser
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -253,7 +253,7 @@ paths:
         subscribes to and whether production credentials have been requested
         for it. Admins only.
       operationId: listAdminApplications
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -278,7 +278,7 @@ paths:
         production credentials request. Never the client secret or a
         subscription key: only the owner can see those. Admins only.
       operationId: getAdminApplication
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -315,7 +315,7 @@ paths:
         Every production credentials request, oldest first, with its
         application, organisation and status. Admins only.
       operationId: listAdminProductionRequests
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -340,7 +340,7 @@ paths:
         APIs, and every answer given. The APIs are the ones the application
         subscribes to now. Admins only.
       operationId: getAdminProductionRequest
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -380,7 +380,7 @@ paths:
         (default 30 days before `to`) to `to` (default now) and may be at most
         366 days. Kept for 6 years. Each search is itself audited. Admins only.
       operationId: searchAuditEvents
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:

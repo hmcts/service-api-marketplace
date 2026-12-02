@@ -59,6 +59,25 @@ class LocalEntraAppRegistrationServiceTest {
     }
 
     @Test
+    void regenerating_should_come_back_with_a_different_secret_for_the_same_client_id() {
+        AppRegistration first = service.register("amp-user001-case-viewer", List.of());
+
+        AppRegistration second = service.regenerateSecret(first.clientId(), first.keyId());
+
+        assertThat(second.clientId()).isEqualTo(first.clientId());
+        assertThat(second.clientSecret()).startsWith("local~").isNotEqualTo(first.clientSecret());
+        assertThat(second.keyId()).isNotEqualTo(first.keyId());
+        assertThat(second.secretExpiresAt()).isNotNull();
+    }
+
+    @Test
+    void regenerating_one_it_never_issued_should_be_not_found() {
+        assertThatThrownBy(() -> service.regenerateSecret("not-a-client-id", "not-a-key"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+    }
+
+    @Test
     void reading_one_it_never_issued_should_be_not_found() {
         assertThatThrownBy(() -> service.get("never-issued"))
             .isInstanceOfSatisfying(ResponseStatusException.class,

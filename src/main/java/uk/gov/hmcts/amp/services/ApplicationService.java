@@ -161,6 +161,25 @@ public class ApplicationService {
         registrations.revokeApiAccess(clientId, grant.resourceAppId(), grant.role());
     }
 
+    /**
+     * Entra is asked first and the row follows. If the row cannot be written the caller still has a
+     * working secret, so the response is the one that matters and the stale hint is corrected on the
+     * next read.
+     */
+    public ApplicationResponse regenerateSecret(final String callerObjectId, final String clientId) {
+        final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        final AppRegistration regenerated =
+            registrations.regenerateSecret(clientId, application.getSecretKeyId());
+        final LocalDateTime now = clockService.nowOffsetUTC().toLocalDateTime();
+
+        application.setSecretHint(hint(regenerated.clientSecret()));
+        application.setSecretKeyId(regenerated.keyId());
+        application.setSecretExpiresAt(expiry(regenerated, now));
+        final ApplicationEntity saved = applications.saveAndFlush(application);
+        log.info("Regenerated the secret for application {} of userId {}", clientId, saved.getUser().getId());
+        return response(saved).withSecret(regenerated.clientSecret());
+    }
+
     public void delete(final String callerObjectId, final String clientId) {
         final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
         revokeKeys(callerObjectId, application);

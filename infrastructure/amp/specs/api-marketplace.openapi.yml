@@ -485,6 +485,44 @@ paths:
         '502':
           $ref: '#/components/responses/UpstreamUnreachable'
 
+  /applications/{clientId}/secret:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    post:
+      summary: Regenerate the client secret
+      description: >-
+        Adds a secret in Entra and removes the one it replaces, so the old
+        secret stops working straight away. The new secret is in this response
+        and nowhere else: Entra has no call that reads it back.
+
+        The new secret is added before the old one is removed, and if the
+        removal fails the new one is taken away again, so a failure leaves the
+        old secret working.
+
+        Nothing else moves. The client id, the APIM subscription keys and any
+        production request are untouched.
+      operationId: regenerateSecret
+      tags: [applications]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: Regenerated, with the new secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegeneratedSecret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
   /applications/{clientId}/roles:
     post:
       summary: Grant one API role
@@ -1567,6 +1605,26 @@ components:
                 Shown once and never again. Entra has no call that reads it
                 back, so a lost secret means regenerating.
               example: Uc6Q~shown-once-never-again
+
+    RegeneratedSecret:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        clientSecret:
+          type: string
+          description: >-
+            Shown once and never again. Entra has no call that reads it back,
+            so a lost secret means regenerating.
+          example: Uc6Q~shown-once-never-again
+        secretHint:
+          type: string
+          description: The first three characters, shown as "Uc6****"
+          example: Uc6
+        secretExpiresAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2028-11-26T10:15:30'
 
     NewProductionRequest:
       type: object

@@ -1,6 +1,7 @@
 package uk.gov.hmcts.amp.services;
 
 import com.microsoft.graph.applications.item.addpassword.AddPasswordPostRequestBody;
+import com.microsoft.graph.applications.item.removepassword.RemovePasswordPostRequestBody;
 import com.microsoft.graph.models.AppRole;
 import com.microsoft.graph.models.AppRoleAssignment;
 import com.microsoft.graph.models.AppRoleAssignmentCollectionResponse;
@@ -99,6 +100,27 @@ public class EntraAppRegistrationService {
         deleteByObjectId(byClientId(clientId).objectId());
     }
 
+    /**
+     * The new secret is added before the old one is removed, so a failure at either step leaves the
+     * old secret working: if the removal fails the new secret is taken away again.
+     */
+    public AppRegistration regenerateSecret(final String clientId, final String replacedKeyId) {
+        requireCredential();
+        AppRegistration existing = byClientId(clientId);
+        String objectId = existing.objectId();
+        PasswordCredential secret = withRetry("add password", () -> addPassword(objectId));
+        String keyId = String.valueOf(secret.getKeyId());
+        try {
+            removePassword(objectId, replacedKeyId);
+        } catch (final RuntimeException removalFailed) {
+            discardUnusedSecret(objectId, keyId, removalFailed);
+            throw removalFailed;
+        }
+        log.info("Regenerated the secret for Entra application {}", clientId);
+        return AppRegistration.registered(objectId, clientId, secret.getSecretText(), keyId,
+            existing.roles(), secret.getEndDateTime());
+    }
+
     public void deleteRegistered(final AppRegistration registered) {
         requireCredential();
         deleteByObjectId(registered.objectId());
@@ -147,6 +169,26 @@ public class EntraAppRegistrationService {
             cause.addSuppressed(cleanupFailed);
             log.error("Registration failed and orphaned application {} could not be removed.",
                 objectId, cleanupFailed);
+        }
+    }
+
+    private void removePassword(final String objectId, final String keyId) {
+        RemovePasswordPostRequestBody request = new RemovePasswordPostRequestBody();
+        request.setKeyId(UUID.fromString(keyId));
+        withRetry("remove password", () -> {
+            graph.applications().byApplicationId(objectId).removePassword().post(request);
+            return null;
+        });
+    }
+
+    private void discardUnusedSecret(final String objectId, final String keyId, final RuntimeException cause) {
+        try {
+            removePassword(objectId, keyId);
+            log.warn("Could not remove the old secret for {}; took the new one away again", objectId);
+        } catch (final RuntimeException cleanupFailed) {
+            cause.addSuppressed(cleanupFailed);
+            log.error("Application {} now holds two working secrets: neither the old one nor the "
+                + "replacement could be removed", objectId, cleanupFailed);
         }
     }
 

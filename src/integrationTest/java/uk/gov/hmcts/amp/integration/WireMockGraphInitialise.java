@@ -29,6 +29,7 @@ public class WireMockGraphInitialise implements ApplicationContextInitializer<Co
     public static final String ROLE = "app.read";
 
     private static final String KEY_ID = "33333333-3333-3333-3333-333333333333";
+    private static final String NEW_KEY_ID = "77777777-7777-7777-7777-777777777777";
     private static final String API_SP_ID = "44444444-4444-4444-4444-444444444444";
     private static final String CONSUMER_SP_ID = "55555555-5555-5555-5555-555555555555";
     private static final String ROLE_ID = "66666666-6666-6666-6666-666666666666";
@@ -65,6 +66,15 @@ public class WireMockGraphInitialise implements ApplicationContextInitializer<Co
         WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/servicePrincipals")).willReturn(json("{\"id\":\"sp-1\"}")));
         WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword"))
             .willReturn(json("{\"keyId\":\"" + KEY_ID + "\",\"secretText\":\"the-secret-shown-once\"}")));
+    }
+
+    /** A replacement secret, and Graph accepting the removal of the one it replaces. */
+    public static void stubSecretRegeneration() {
+        WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword"))
+            .willReturn(json("{\"keyId\":\"" + NEW_KEY_ID + "\",\"secretText\":\"Uc6Q~the-replacement\","
+                + "\"endDateTime\":\"2028-11-26T10:15:30Z\"}")));
+        WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .willReturn(aResponse().withStatus(204)));
     }
 
     public static void stubServicePrincipals() {

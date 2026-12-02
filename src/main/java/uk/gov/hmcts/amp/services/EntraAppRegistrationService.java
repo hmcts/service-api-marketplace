@@ -213,14 +213,20 @@ public class EntraAppRegistrationService {
         String apiPrincipalId = servicePrincipalObjectId(resourceAppId,
             "No service principal for the API " + resourceAppId);
 
+        UUID roleId = appRoleId(apiPrincipalId, roleValue);
         AppRoleAssignment assignment = new AppRoleAssignment();
         assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
         assignment.setResourceId(UUID.fromString(apiPrincipalId));
-        assignment.setAppRoleId(appRoleId(apiPrincipalId, roleValue));
+        assignment.setAppRoleId(roleId);
         try {
             graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
                 .appRoleAssignedTo().post(assignment);
         } catch (final ApiException e) {
+            // Graph refuses a role the application already holds, which is the state the caller asked for.
+            if (holds(consumerPrincipalId, apiPrincipalId, roleId)) {
+                log.info("Application {} already holds {} on {}", consumerClientId, roleValue, resourceAppId);
+                return;
+            }
             throw assignmentRefused(e);
         }
         log.info("Granted {} on {} to application {}", roleValue, resourceAppId, consumerClientId);
@@ -238,13 +244,7 @@ public class EntraAppRegistrationService {
         String apiPrincipalId = servicePrincipalObjectId(resourceAppId,
             "No service principal for the API " + resourceAppId);
         UUID roleId = appRoleId(apiPrincipalId, roleValue);
-        UUID apiPrincipal = UUID.fromString(apiPrincipalId);
-
-        Optional<String> assignmentId = assignmentsFor(consumerPrincipalId).stream()
-            .filter(assignment -> roleId.equals(assignment.getAppRoleId())
-                && apiPrincipal.equals(assignment.getResourceId()))
-            .map(AppRoleAssignment::getId)
-            .findFirst();
+        Optional<String> assignmentId = assignmentId(consumerPrincipalId, apiPrincipalId, roleId);
 
         if (assignmentId.isEmpty()) {
             log.info("Application {} does not hold {} on {}", consumerClientId, roleValue, resourceAppId);
@@ -292,6 +292,24 @@ public class EntraAppRegistrationService {
             .filter(Objects::nonNull)
             .sorted()
             .toList();
+    }
+
+    private Optional<String> assignmentId(final String principalId, final String apiPrincipalId, final UUID roleId) {
+        UUID apiPrincipal = UUID.fromString(apiPrincipalId);
+        return assignmentsFor(principalId).stream()
+            .filter(assignment -> roleId.equals(assignment.getAppRoleId())
+                && apiPrincipal.equals(assignment.getResourceId()))
+            .map(AppRoleAssignment::getId)
+            .findFirst();
+    }
+
+    /** False when the assignments cannot be read, so the original refusal is what the caller sees. */
+    private boolean holds(final String principalId, final String apiPrincipalId, final UUID roleId) {
+        try {
+            return assignmentId(principalId, apiPrincipalId, roleId).isPresent();
+        } catch (final RuntimeException couldNotRead) {
+            return false;
+        }
     }
 
     private List<AppRoleAssignment> assignmentsFor(final String principalId) {

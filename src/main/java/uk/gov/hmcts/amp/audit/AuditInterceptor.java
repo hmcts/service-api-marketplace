@@ -16,8 +16,6 @@ import uk.gov.hmcts.amp.services.SignedInCaller;
 @RequiredArgsConstructor
 public class AuditInterceptor implements HandlerInterceptor {
 
-    public static final String AUDIT_LOGGER = AuditWriter.AUDIT_LOGGER;
-
     private final AuditWriter auditWriter;
     private final SignedInCaller caller;
 

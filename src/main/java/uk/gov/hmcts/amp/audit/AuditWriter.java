@@ -1,8 +1,7 @@
 package uk.gov.hmcts.amp.audit;
 
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
@@ -11,19 +10,13 @@ import uk.gov.hmcts.amp.filters.TracingFilter;
 import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import uk.gov.hmcts.amp.services.ClockService;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
-
-/** The row is the record; the AUDIT line is a 90-day copy for App Insights. Never throws. */
+/** Saves the audit_event row. Never throws. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AuditWriter {
 
-    public static final String AUDIT_LOGGER = "AUDIT";
-
-    private static final Logger AUDIT = LoggerFactory.getLogger(AUDIT_LOGGER);
-    private static final Logger LOG = LoggerFactory.getLogger(AuditWriter.class);
+    public static final String NOT_SAVED = "Audit entry not saved";
 
     private final ClockService clockService;
     private final AuditEventRepository auditEvents;
@@ -41,43 +34,13 @@ public class AuditWriter {
         event.setApi(details.api());
         event.setCorrelationId(MDC.get(TracingFilter.MDC_CORRELATION_ID));
 
-        boolean saved = false;
         try {
             auditEvents.save(event);
-            saved = true;
         } catch (RuntimeException e) {
-            LOG.error("Audit entry not saved to audit_event: {} {}", action, event.getTarget(), e);
-        }
-        try {
-            logCopy(event, saved);
-        } catch (RuntimeException e) {
-            LOG.error("Audit log line not written for {}", action, e);
-        }
-    }
-
-    private static void logCopy(final AuditEventEntity event, final boolean saved) {
-        final Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("audit_action", event.getAction());
-        fields.put("audit_target", event.getTarget());
-        fields.put("audit_outcome", event.getOutcome());
-        fields.put("audit_status", String.valueOf(event.getStatus()));
-        fields.put("audit_actor_oid", event.getActorOid());
-        fields.put("audit_endpoint", event.getEndpoint());
-        fields.put("audit_api", event.getApi());
-        fields.put("audit_occurred_at", event.getOccurredAt().toInstant().toString());
-        // false: this line is the only copy.
-        fields.put("audit_saved", String.valueOf(saved));
-        fields.values().removeIf(Objects::isNull);
-
-        // Fields go via MDC: the canonical logback.xml emits MDC as JSON but has no arguments provider.
-        fields.forEach(MDC::put);
-        try {
-            final String what = event.getTarget() == null
-                ? event.getAction()
-                : event.getAction() + " " + event.getTarget();
-            AUDIT.info("{} {}", what, event.getOutcome());
-        } finally {
-            fields.keySet().forEach(MDC::remove);
+            // This line is then the only copy of the entry.
+            log.error("{}: occurred_at={} action={} outcome={} status={} actor_oid={} target={} endpoint={} api={}",
+                NOT_SAVED, event.getOccurredAt().toInstant(), event.getAction(), event.getOutcome(),
+                event.getStatus(), event.getActorOid(), event.getTarget(), event.getEndpoint(), event.getApi(), e);
         }
     }
 }

@@ -32,8 +32,8 @@ Reads that only list or show a user's own data are not audited, and neither are 
 1. A controller method carries `@LogAudit(action = ..., target = ..., api = ..., actor = ...)`. `target`, `api` and `actor` are SpEL expressions over the method's arguments and its return value (`#result`).
 2. `AuditAspect` evaluates them after the method runs and keeps the values on the request.
 3. `AuditInterceptor.afterCompletion` hands them to `AuditWriter`, with the outcome taken from the HTTP status. It also runs when the request failed before or inside the controller. `AdminAccessDeniedHandler` does the same for admin refusals, which never reach a controller.
-4. `AuditWriter` saves an `audit_event` row in its own transaction, so a change that rolled back still leaves its `FAILURE` entry. It then writes the same entry as a line on the `AUDIT` logger. The App Insights agent sends that line to `AppTraces`, kept for 90 days, so support can join an entry to the rest of its request by correlation id.
-5. If the row cannot be saved, the error is logged and the `AUDIT` line carries `audit_saved=false`. That line is then the only copy, so look for these after a database incident.
+4. `AuditWriter` saves an `audit_event` row in its own transaction, so a change that rolled back still leaves its `FAILURE` entry. The row's `correlation_id` joins it to the rest of its request in the application logs.
+5. If the row cannot be saved, `AuditWriter` logs an `ERROR` starting `Audit entry not saved`, carrying every field of the entry. That line is then the only copy.
 
 An audit failure never changes the response. The insert runs before the response completes, so it adds one small insert to each audited request.
 
@@ -76,12 +76,12 @@ Admins (the `amp_admin` app role) search it at `GET /admin/audit-events`, newest
 | `from`, `to` | The window, ISO 8601. Defaults to the 30 days before now; at most 366 days |
 | `page`, `size` | Zero-based page; up to 200 entries a page, 50 by default |
 
-If the database was down, look for entries that were logged but not saved. Run this in Log Analytics:
+If the database was down, find the entries that were not saved in Log Analytics:
 
 ```kusto
 AppTraces
-| where TimeGenerated > ago(7d) and Properties.LoggerName == "AUDIT" and Properties.audit_saved == "false"
-| project TimeGenerated, Message, Properties
+| where TimeGenerated > ago(7d) and Message startswith "Audit entry not saved"
+| project TimeGenerated, Message
 ```
 
 ## Adding an audited endpoint
@@ -99,7 +99,7 @@ AppTraces
 
 | Test | Covers |
 |---|---|
-| `AuditInterceptorTest` | Fields, outcome, actor fallback, the saved row, a failed save still logged as unsaved, MDC clean-up, a failed write not failing the request |
+| `AuditInterceptorTest` | The saved row's fields, outcome and actor fallback; a failed save logged as an error with the whole entry; a failed write not failing the request |
 | `AuditAspectTest` | Expressions over arguments and the result, capture when the method throws, a bad expression not breaking the response |
 | `LogAuditExpressionsTest` | Every `@LogAudit` expression parses |
-| `AuditIntegrationTest` | Full requests: rows and lines for sign-in, failures and admin reads; the table refusing update, early delete and truncate; the admin search and its limits |
+| `AuditIntegrationTest` | Full requests: rows for sign-in, failures and admin reads; the table refusing update, early delete and truncate; the admin search and its limits |

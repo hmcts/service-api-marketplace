@@ -1,12 +1,7 @@
 package uk.gov.hmcts.amp.integration;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,7 +17,11 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 import uk.gov.hmcts.amp.entity.AuditEventEntity;
 import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
-import uk.gov.hmcts.amp.audit.AuditInterceptor;
+
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,146 +61,122 @@ class AuditIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private final Logger auditLogger = (Logger) LoggerFactory.getLogger(AuditInterceptor.AUDIT_LOGGER);
-    private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    private long lastSeenId;
 
     @BeforeEach
-    void startWithNoUsersAndCaptureAuditLines() {
+    void startWithNoUsers() {
         applicationApis.deleteAll();
         applications.deleteAll();
         users.deleteAll();
-        appender.start();
-        auditLogger.addAppender(appender);
-    }
-
-    @AfterEach
-    void stopCapturing() {
-        auditLogger.detachAppender(appender);
+        markRows();
     }
 
     @Test
-    void sign_in_should_write_a_success_audit_line_with_the_correlation_id() throws Exception {
+    void sign_in_should_save_a_success_row_with_the_correlation_id() throws Exception {
         signIn().andExpect(status().isOk());
 
-        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_action", "USER_SIGNED_IN")
-            .containsEntry("audit_actor_oid", OID)
-            .containsEntry("audit_target", OID)
-            .containsEntry("audit_outcome", "SUCCESS")
-            .containsEntry("audit_status", "200")
-            .containsEntry("audit_endpoint", "POST /session")
-            .containsEntry("X-Correlation-Id", CORRELATION_ID));
+        assertThat(newRows()).singleElement().satisfies(row -> assertThat(fields(row))
+            .containsEntry("action", "USER_SIGNED_IN")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("target", OID)
+            .containsEntry("outcome", "SUCCESS")
+            .containsEntry("status", "200")
+            .containsEntry("endpoint", "POST /session")
+            .containsEntry("correlation_id", CORRELATION_ID));
     }
 
     @Test
-    void deleting_an_unknown_application_should_write_a_failure_audit_line() throws Exception {
+    void deleting_an_unknown_application_should_save_a_failure_row() throws Exception {
         signIn();
-        appender.list.clear();
+        markRows();
 
         mockMvc.perform(delete("/applications/no-such-client").with(signedInAs(OID)))
             .andExpect(status().isNotFound());
 
-        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_action", "CONSUMER_APPLICATION_DELETED")
-            .containsEntry("audit_actor_oid", OID)
-            .containsEntry("audit_target", "no-such-client")
-            .containsEntry("audit_outcome", "FAILURE")
-            .containsEntry("audit_status", "404")
-            .containsEntry("audit_endpoint", "DELETE /applications/{clientId}"));
+        assertThat(newRows()).singleElement().satisfies(row -> assertThat(fields(row))
+            .containsEntry("action", "CONSUMER_APPLICATION_DELETED")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("target", "no-such-client")
+            .containsEntry("outcome", "FAILURE")
+            .containsEntry("status", "404")
+            .containsEntry("endpoint", "DELETE /applications/{clientId}"));
     }
 
     @Test
     void regenerating_a_secret_should_record_who_did_it_and_which_application() throws Exception {
         signIn();
-        appender.list.clear();
+        markRows();
 
         mockMvc.perform(post("/applications/no-such-client/secret").with(signedInAs(OID)))
             .andExpect(status().isNotFound());
 
-        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_action", "CONSUMER_APPLICATION_SECRET_REGENERATED")
-            .containsEntry("audit_actor_oid", OID)
-            .containsEntry("audit_target", "no-such-client")
-            .containsEntry("audit_outcome", "FAILURE")
-            .containsEntry("audit_status", "404")
-            .containsEntry("audit_endpoint", "POST /applications/{clientId}/secret"));
+        assertThat(newRows()).singleElement().satisfies(row -> assertThat(fields(row))
+            .containsEntry("action", "CONSUMER_APPLICATION_SECRET_REGENERATED")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("target", "no-such-client")
+            .containsEntry("outcome", "FAILURE")
+            .containsEntry("status", "404")
+            .containsEntry("endpoint", "POST /applications/{clientId}/secret"));
     }
 
     @Test
-    void an_admin_viewing_users_should_write_an_audit_line_for_the_list_and_for_the_user() throws Exception {
+    void an_admin_viewing_users_should_save_a_row_for_the_list_and_for_the_user() throws Exception {
         signIn();
         final UserEntity admin = users.findByEntraObjectId(OID).orElseThrow();
         users.save(admin);
-        appender.list.clear();
+        markRows();
 
         mockMvc.perform(adminGet("/admin/users")).andExpect(status().isOk());
         mockMvc.perform(adminGet("/admin/users/" + admin.getId())).andExpect(status().isOk());
 
-        assertThat(appender.list).hasSize(2);
-        assertThat(appender.list.get(0).getMDCPropertyMap())
-            .containsEntry("audit_action", "ADMIN_USERS_LISTED")
-            .containsEntry("audit_actor_oid", OID)
-            .containsEntry("audit_outcome", "SUCCESS")
-            .containsEntry("audit_endpoint", "GET /admin/users");
-        assertThat(appender.list.get(1).getMDCPropertyMap())
-            .containsEntry("audit_action", "ADMIN_USER_VIEWED")
-            .containsEntry("audit_target", String.valueOf(admin.getId()))
-            .containsEntry("audit_outcome", "SUCCESS")
-            .containsEntry("audit_endpoint", "GET /admin/users/{userId}");
+        assertThat(newRows()).hasSize(2);
+        assertThat(fields(newRows().get(0)))
+            .containsEntry("action", "ADMIN_USERS_LISTED")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("outcome", "SUCCESS")
+            .containsEntry("endpoint", "GET /admin/users");
+        assertThat(fields(newRows().get(1)))
+            .containsEntry("action", "ADMIN_USER_VIEWED")
+            .containsEntry("target", String.valueOf(admin.getId()))
+            .containsEntry("outcome", "SUCCESS")
+            .containsEntry("endpoint", "GET /admin/users/{userId}");
     }
 
     @Test
-    void an_admin_using_the_support_lookup_should_write_an_audit_line_for_the_list_and_for_the_user()
+    void an_admin_using_the_support_lookup_should_save_a_row_for_the_list_and_for_the_user()
         throws Exception {
         signIn();
         final UserEntity admin = users.findByEntraObjectId(OID).orElseThrow();
         users.save(admin);
-        appender.list.clear();
+        markRows();
 
         mockMvc.perform(adminGet("/admin/users/lookup")).andExpect(status().isOk());
         mockMvc.perform(adminGet("/admin/users/lookup/" + OID)).andExpect(status().isOk());
 
-        assertThat(appender.list).hasSize(2);
-        assertThat(appender.list.get(0).getMDCPropertyMap())
-            .containsEntry("audit_action", "ADMIN_USERS_LISTED")
-            .containsEntry("audit_endpoint", "GET /admin/users/lookup");
-        assertThat(appender.list.get(1).getMDCPropertyMap())
-            .containsEntry("audit_action", "ADMIN_USER_VIEWED")
-            .containsEntry("audit_target", OID)
-            .containsEntry("audit_endpoint", "GET /admin/users/lookup/{userId}");
+        assertThat(newRows()).hasSize(2);
+        assertThat(fields(newRows().get(0)))
+            .containsEntry("action", "ADMIN_USERS_LISTED")
+            .containsEntry("endpoint", "GET /admin/users/lookup");
+        assertThat(fields(newRows().get(1)))
+            .containsEntry("action", "ADMIN_USER_VIEWED")
+            .containsEntry("target", OID)
+            .containsEntry("endpoint", "GET /admin/users/lookup/{userId}");
     }
 
     @Test
-    void non_admin_trying_to_list_users_should_write_a_failure_audit_line() throws Exception {
+    void non_admin_trying_to_list_users_should_save_a_failure_row() throws Exception {
         signIn();
-        appender.list.clear();
+        markRows();
 
         mockMvc.perform(nonAdminGet("/admin/users").with(jwt().jwt(token -> token.claim("oid", OID))))
             .andExpect(status().isForbidden());
 
-        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_action", "ADMIN_ACCESS_DENIED")
-            .containsEntry("audit_actor_oid", OID)
-            .containsEntry("audit_outcome", "FAILURE")
-            .containsEntry("audit_status", "403")
-            .containsEntry("audit_endpoint", "GET /admin/users"));
-    }
-
-    @Test
-    void sign_in_should_save_an_audit_event_row_with_the_correlation_id() throws Exception {
-        signIn().andExpect(status().isOk());
-
-        assertThat(rowsFor(CORRELATION_ID)).last().satisfies(row -> {
-            assertThat(row.getAction()).isEqualTo("USER_SIGNED_IN");
-            assertThat(row.getActorOid()).isEqualTo(OID);
-            assertThat(row.getTarget()).isEqualTo(OID);
-            assertThat(row.getOutcome()).isEqualTo("SUCCESS");
-            assertThat(row.getStatus()).isEqualTo(200);
-            assertThat(row.getEndpoint()).isEqualTo("POST /session");
-            assertThat(row.getOccurredAt()).isNotNull();
-        });
-        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_saved", "true"));
+        assertThat(newRows()).singleElement().satisfies(row -> assertThat(fields(row))
+            .containsEntry("action", "ADMIN_ACCESS_DENIED")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("outcome", "FAILURE")
+            .containsEntry("status", "403")
+            .containsEntry("endpoint", "GET /admin/users"));
     }
 
     @Test
@@ -270,10 +245,35 @@ class AuditIntegrationTest {
         mockMvc.perform(nonAdminGet("/admin/audit-events")).andExpect(status().isForbidden());
     }
 
-    private java.util.List<AuditEventEntity> rowsFor(final String correlationId) {
+    private void markRows() {
+        lastSeenId = auditEvents.findAll().stream().mapToLong(AuditEventEntity::getId).max().orElse(0);
+    }
+
+    private List<AuditEventEntity> newRows() {
+        return auditEvents.findAll().stream()
+            .filter(row -> row.getId() > lastSeenId)
+            .sorted(Comparator.comparing(AuditEventEntity::getId))
+            .toList();
+    }
+
+    private static Map<String, String> fields(final AuditEventEntity row) {
+        final Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("action", row.getAction());
+        fields.put("outcome", row.getOutcome());
+        fields.put("status", String.valueOf(row.getStatus()));
+        fields.put("actor_oid", row.getActorOid());
+        fields.put("target", row.getTarget());
+        fields.put("endpoint", row.getEndpoint());
+        fields.put("api", row.getApi());
+        fields.put("correlation_id", row.getCorrelationId());
+        fields.values().removeIf(java.util.Objects::isNull);
+        return fields;
+    }
+
+    private List<AuditEventEntity> rowsFor(final String correlationId) {
         return auditEvents.findAll().stream()
             .filter(row -> correlationId.equals(row.getCorrelationId()))
-            .sorted(java.util.Comparator.comparing(AuditEventEntity::getId))
+            .sorted(Comparator.comparing(AuditEventEntity::getId))
             .toList();
     }
 

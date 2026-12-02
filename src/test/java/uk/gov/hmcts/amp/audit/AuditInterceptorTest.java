@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.springframework.web.servlet.HandlerMapping;
 import uk.gov.hmcts.amp.entity.AuditEventEntity;
 import uk.gov.hmcts.amp.filters.TracingFilter;
 import uk.gov.hmcts.amp.repository.AuditEventRepository;
+import uk.gov.hmcts.amp.metrics.ActionMetrics;
 import uk.gov.hmcts.amp.services.ClockService;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 
@@ -52,6 +54,7 @@ class AuditInterceptorTest {
     @Spy
     private ClockService clockService = new ClockService(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private AuditInterceptor interceptor;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/apim/subscription-keys");
@@ -61,7 +64,8 @@ class AuditInterceptorTest {
 
     @BeforeEach
     void captureWriterLog() {
-        interceptor = new AuditInterceptor(new AuditWriter(clockService, auditEvents), caller);
+        interceptor = new AuditInterceptor(new AuditWriter(clockService, auditEvents), caller,
+            new ActionMetrics(registry));
         appender.start();
         writerLogger.addAppender(appender);
     }
@@ -152,6 +156,28 @@ class AuditInterceptorTest {
         interceptor.afterCompletion(request, response, handler("notAudited"), null);
 
         verify(auditEvents, never()).save(any());
+        assertThat(registry.find(ActionMetrics.ACTIONS).counters()).isEmpty();
+    }
+
+    @Test
+    void afterCompletion_should_count_the_action_by_outcome() throws Exception {
+        response.setStatus(502);
+
+        interceptor.afterCompletion(request, response, handler("audited"), null);
+
+        assertThat(registry.get(ActionMetrics.ACTIONS)
+            .tag("action", "CONSUMER_SUBSCRIPTION_KEY_CREATED")
+            .tag("outcome", "server_error")
+            .counter().count()).isEqualTo(1);
+    }
+
+    @Test
+    void afterCompletion_should_still_count_the_action_whenTheAuditWriteFails() throws Exception {
+        doThrow(new IllegalStateException("clock unavailable")).when(clockService).nowOffsetUTC();
+
+        interceptor.afterCompletion(request, response, handler("audited"), null);
+
+        assertThat(registry.get(ActionMetrics.ACTIONS).counter().count()).isEqualTo(1);
     }
 
     @Test

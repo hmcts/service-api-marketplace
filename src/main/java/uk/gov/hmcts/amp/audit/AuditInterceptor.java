@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
+import uk.gov.hmcts.amp.metrics.ActionMetrics;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 
 @Slf4j
@@ -18,6 +19,7 @@ public class AuditInterceptor implements HandlerInterceptor {
 
     private final AuditWriter auditWriter;
     private final SignedInCaller caller;
+    private final ActionMetrics actionMetrics;
 
     @Override
     public void afterCompletion(@Nonnull final HttpServletRequest request,
@@ -37,6 +39,7 @@ public class AuditInterceptor implements HandlerInterceptor {
             } catch (RuntimeException e) {
                 log.error("Audit write failed for {}", action, e);
             }
+            actionMetrics.record(action, response.getStatus());
         }
     }
 }

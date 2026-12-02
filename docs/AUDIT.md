@@ -59,10 +59,6 @@ The table is append-only. Triggers refuse every `UPDATE`, every `TRUNCATE`, and 
 
 Every environment keeps six years, test environments included. The volume is small, and one rule everywhere keeps the trigger the same in every database.
 
-## Unused infrastructure
-
-`infrastructure/audit.tf` and the `AppTraces` retention override in `infrastructure/app-insights.tf` are no longer used. Remove them only after cnp-flux-config stops mounting the `audit-ingestion-*` secrets.
-
 ## Reading the audit trail
 
 Admins (the `amp_admin` app role) search it at `GET /admin/audit-events`, newest first:

@@ -13,7 +13,7 @@ simply use this one as a starting point and build on top of it.
 | [Marketplace API](docs/MARKETPLACE-API.md) | The endpoints and their responses |
 | [APIM subscription keys](docs/APIM-SUBSCRIPTION-KEYS.md) | Creating and managing consumer keys in API Management |
 | [Entra application registrations](docs/ENTRA-APP-REGISTRATIONS.md) | Creating consumer applications and granting API roles |
-| [Audit](docs/AUDIT.md) | What is audited, the audit line and how to query it |
+| [Audit](docs/AUDIT.md) | What is audited, the audit_event table and how to read it |
 | [CNP onboarding plan](docs/CNP-ONBOARDING-PLAN.md) | Onboarding the service onto CNP |
 
 ## What's inside

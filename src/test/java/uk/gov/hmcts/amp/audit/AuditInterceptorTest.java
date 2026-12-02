@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,6 +17,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
+import uk.gov.hmcts.amp.entity.AuditEventEntity;
+import uk.gov.hmcts.amp.filters.TracingFilter;
+import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import uk.gov.hmcts.amp.services.ClockService;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 
@@ -25,7 +29,9 @@ import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +43,9 @@ class AuditInterceptorTest {
 
     @Mock
     private SignedInCaller caller;
+
+    @Mock
+    private AuditEventRepository auditEvents;
 
     @Spy
     private ClockService clockService = new ClockService(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
@@ -50,7 +59,7 @@ class AuditInterceptorTest {
 
     @BeforeEach
     void captureAuditLines() {
-        interceptor = new AuditInterceptor(new AuditWriter(clockService), caller);
+        interceptor = new AuditInterceptor(new AuditWriter(clockService, auditEvents), caller);
         appender.start();
         auditLogger.addAppender(appender);
     }
@@ -81,6 +90,50 @@ class AuditInterceptorTest {
             .containsEntry("audit_api", "slc")
             .containsEntry("audit_occurred_at", "2026-11-18T10:15:02Z"));
         assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
+    }
+
+    @Test
+    void afterCompletion_should_save_the_entry_as_an_audit_event_row() throws Exception {
+        when(caller.objectIdOrNull()).thenReturn(ACTOR_OID);
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/apim/subscription-keys");
+        request.setAttribute(AuditAspect.AUDIT_DETAILS_ATTRIBUTE,
+            new AuditDetails(null, "amp-user003-acme-case-viewer-slc", "slc"));
+        response.setStatus(201);
+        MDC.put(TracingFilter.MDC_CORRELATION_ID, "c0ffee12-0000-0000-0000-000000000009");
+        try {
+            interceptor.afterCompletion(request, response, handler("audited"), null);
+        } finally {
+            MDC.remove(TracingFilter.MDC_CORRELATION_ID);
+        }
+
+        final ArgumentCaptor<AuditEventEntity> saved = ArgumentCaptor.forClass(AuditEventEntity.class);
+        verify(auditEvents).save(saved.capture());
+        assertThat(saved.getValue()).satisfies(row -> {
+            assertThat(row.getOccurredAt().toInstant()).isEqualTo(FIXED_NOW);
+            assertThat(row.getAction()).isEqualTo("CONSUMER_SUBSCRIPTION_KEY_CREATED");
+            assertThat(row.getOutcome()).isEqualTo("SUCCESS");
+            assertThat(row.getStatus()).isEqualTo(201);
+            assertThat(row.getActorOid()).isEqualTo(ACTOR_OID);
+            assertThat(row.getTarget()).isEqualTo("amp-user003-acme-case-viewer-slc");
+            assertThat(row.getEndpoint()).isEqualTo("POST /apim/subscription-keys");
+            assertThat(row.getApi()).isEqualTo("slc");
+            assertThat(row.getCorrelationId()).isEqualTo("c0ffee12-0000-0000-0000-000000000009");
+        });
+        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
+            .containsEntry("audit_saved", "true"));
+    }
+
+    @Test
+    void afterCompletion_should_still_log_the_entry_marked_unsaved_whenTheRowCannotBeSaved() throws Exception {
+        when(auditEvents.save(any())).thenThrow(new IllegalStateException("database unavailable"));
+        response.setStatus(200);
+        final HandlerMethod audited = handler("audited");
+
+        assertThatNoException().isThrownBy(() -> interceptor.afterCompletion(request, response, audited, null));
+
+        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
+            .containsEntry("audit_action", "CONSUMER_SUBSCRIPTION_KEY_CREATED")
+            .containsEntry("audit_saved", "false"));
     }
 
     @Test
@@ -116,7 +169,7 @@ class AuditInterceptorTest {
 
     @Test
     void afterCompletion_should_not_fail_the_request_whenTheAuditWriteFails() throws Exception {
-        doThrow(new IllegalStateException("clock unavailable")).when(clockService).now();
+        doThrow(new IllegalStateException("clock unavailable")).when(clockService).nowOffsetUTC();
         final HandlerMethod audited = handler("audited");
 
         assertThatNoException().isThrownBy(() -> interceptor.afterCompletion(request, response, audited, null));

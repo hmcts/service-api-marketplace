@@ -19,10 +19,15 @@ import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
+import uk.gov.hmcts.amp.entity.AuditEventEntity;
+import uk.gov.hmcts.amp.repository.AuditEventRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import uk.gov.hmcts.amp.audit.AuditInterceptor;
 
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,6 +55,12 @@ class AuditIntegrationTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private AuditEventRepository auditEvents;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final Logger auditLogger = (Logger) LoggerFactory.getLogger(AuditInterceptor.AUDIT_LOGGER);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -174,6 +185,98 @@ class AuditIntegrationTest {
             .containsEntry("audit_outcome", "FAILURE")
             .containsEntry("audit_status", "403")
             .containsEntry("audit_endpoint", "GET /admin/users"));
+    }
+
+    @Test
+    void sign_in_should_save_an_audit_event_row_with_the_correlation_id() throws Exception {
+        signIn().andExpect(status().isOk());
+
+        assertThat(rowsFor(CORRELATION_ID)).last().satisfies(row -> {
+            assertThat(row.getAction()).isEqualTo("USER_SIGNED_IN");
+            assertThat(row.getActorOid()).isEqualTo(OID);
+            assertThat(row.getTarget()).isEqualTo(OID);
+            assertThat(row.getOutcome()).isEqualTo("SUCCESS");
+            assertThat(row.getStatus()).isEqualTo(200);
+            assertThat(row.getEndpoint()).isEqualTo("POST /session");
+            assertThat(row.getOccurredAt()).isNotNull();
+        });
+        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
+            .containsEntry("audit_saved", "true"));
+    }
+
+    @Test
+    void audit_event_rows_should_refuse_update_early_delete_and_truncate() throws Exception {
+        signIn().andExpect(status().isOk());
+        final long id = rowsFor(CORRELATION_ID).getLast().getId();
+
+        assertThatThrownBy(() -> jdbc.update("update audit_event set outcome = 'FAILURE' where id = ?", id))
+            .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.update("delete from audit_event where id = ?", id))
+            .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.execute("truncate audit_event"))
+            .hasMessageContaining("append-only");
+        assertThat(auditEvents.findById(id)).isPresent();
+    }
+
+    @Test
+    void audit_event_rows_past_six_years_should_be_deletable_by_a_purge() {
+        final String target = "purge-" + java.util.UUID.randomUUID();
+        jdbc.update("insert into audit_event (occurred_at, action, outcome, target) "
+            + "values (now() - interval '2192 days', 'USER_SIGNED_IN', 'SUCCESS', ?)", target);
+
+        assertThat(jdbc.update("delete from audit_event where target = ?", target)).isEqualTo(1);
+    }
+
+    @Test
+    void an_admin_should_find_audit_events_by_actor_newest_first_and_the_search_is_itself_audited()
+        throws Exception {
+        final String actor = java.util.UUID.randomUUID().toString();
+        mockMvc.perform(post("/session").with(signedInAs(actor, "dee@example.com", "Dee Smith")))
+            .andExpect(status().isOk());
+        mockMvc.perform(delete("/applications/no-such-client").with(signedInAs(actor)))
+            .andExpect(status().isNotFound());
+
+        mockMvc.perform(adminGet("/admin/audit-events?actor=" + actor + "&size=10"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.events.length()").value(2))
+            .andExpect(jsonPath("$.events[0].action").value("CONSUMER_APPLICATION_DELETED"))
+            .andExpect(jsonPath("$.events[0].outcome").value("FAILURE"))
+            .andExpect(jsonPath("$.events[0].status").value(404))
+            .andExpect(jsonPath("$.events[0].target").value("no-such-client"))
+            .andExpect(jsonPath("$.events[1].action").value("USER_SIGNED_IN"))
+            .andExpect(jsonPath("$.page").value(0))
+            .andExpect(jsonPath("$.size").value(10))
+            .andExpect(jsonPath("$.hasMore").value(false));
+
+        assertThat(auditEvents.findAll()).anySatisfy(row -> {
+            assertThat(row.getAction()).isEqualTo("ADMIN_AUDIT_EVENTS_VIEWED");
+            assertThat(row.getActorOid()).isEqualTo(OID);
+            assertThat(row.getTarget()).isEqualTo(actor);
+        });
+    }
+
+    @Test
+    void an_admin_search_should_be_refused_for_a_bad_window_page_size_or_outcome() throws Exception {
+        mockMvc.perform(adminGet("/admin/audit-events?from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(adminGet("/admin/audit-events?size=500"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(adminGet("/admin/audit-events?outcome=MAYBE"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(adminGet("/admin/audit-events?from=yesterday"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void non_admin_should_not_read_the_audit_trail() throws Exception {
+        mockMvc.perform(nonAdminGet("/admin/audit-events")).andExpect(status().isForbidden());
+    }
+
+    private java.util.List<AuditEventEntity> rowsFor(final String correlationId) {
+        return auditEvents.findAll().stream()
+            .filter(row -> correlationId.equals(row.getCorrelationId()))
+            .sorted(java.util.Comparator.comparing(AuditEventEntity::getId))
+            .toList();
     }
 
     private ResultActions signIn() throws Exception {

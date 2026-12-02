@@ -72,7 +72,6 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    @LogAudit(action = AuditAction.ADMIN_AUDIT_EVENTS_VIEWED, target = "#actor ?: #target")
     public AuditEventPage searchAuditEvents(final String actor, final String target, final String action,
                                             final String outcome, final OffsetDateTime from,
                                             final OffsetDateTime to, final Integer page, final Integer size) {

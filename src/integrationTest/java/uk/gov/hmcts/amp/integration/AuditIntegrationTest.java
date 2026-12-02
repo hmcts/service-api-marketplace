@@ -228,7 +228,7 @@ class AuditIntegrationTest {
     }
 
     @Test
-    void an_admin_should_find_audit_events_by_actor_newest_first_and_the_search_is_itself_audited()
+    void an_admin_should_find_audit_events_by_actor_newest_first_and_the_search_is_not_audited()
         throws Exception {
         final String actor = java.util.UUID.randomUUID().toString();
         mockMvc.perform(post("/session").with(signedInAs(actor, "dee@example.com", "Dee Smith")))
@@ -248,11 +248,9 @@ class AuditIntegrationTest {
             .andExpect(jsonPath("$.size").value(10))
             .andExpect(jsonPath("$.hasMore").value(false));
 
-        assertThat(auditEvents.findAll()).anySatisfy(row -> {
-            assertThat(row.getAction()).isEqualTo("ADMIN_AUDIT_EVENTS_VIEWED");
-            assertThat(row.getActorOid()).isEqualTo(OID);
-            assertThat(row.getTarget()).isEqualTo(actor);
-        });
+        assertThat(auditEvents.findAll())
+            .noneSatisfy(row -> assertThat(row.getEndpoint() + " " + row.getOutcome())
+                .isEqualTo("GET /admin/audit-events SUCCESS"));
     }
 
     @Test

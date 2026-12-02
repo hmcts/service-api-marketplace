@@ -23,10 +23,9 @@ The service records one audit entry for every consumer action that creates, chan
 | `ADMIN_APPLICATION_VIEWED` | `GET /admin/applications/{applicationId}` | application id | |
 | `ADMIN_PRODUCTION_REQUESTS_LISTED` | `GET /admin/production-requests` | | |
 | `ADMIN_PRODUCTION_REQUEST_VIEWED` | `GET /admin/production-requests/{reference}` | request reference | |
-| `ADMIN_AUDIT_EVENTS_VIEWED` | `GET /admin/audit-events` | the `actor` searched for, else the `target` | |
 | `ADMIN_ACCESS_DENIED` | Any `/admin` path refused for a signed-in user without the admin role | | |
 
-Reads that only list or show a user's own data are not audited.
+Reads that only list or show a user's own data are not audited, and neither are admin searches of the audit trail.
 
 ## How it works
 
@@ -77,8 +76,6 @@ Admins (the `amp_admin` app role) search it at `GET /admin/audit-events`, newest
 | `from`, `to` | The window, ISO 8601. Defaults to the 30 days before now; at most 366 days |
 | `page`, `size` | Zero-based page; up to 200 entries a page, 50 by default |
 
-Each search is itself audited as `ADMIN_AUDIT_EVENTS_VIEWED`.
-
 If the database was down, look for entries that were logged but not saved. Run this in Log Analytics:
 
 ```kusto
@@ -105,4 +102,4 @@ AppTraces
 | `AuditInterceptorTest` | Fields, outcome, actor fallback, the saved row, a failed save still logged as unsaved, MDC clean-up, a failed write not failing the request |
 | `AuditAspectTest` | Expressions over arguments and the result, capture when the method throws, a bad expression not breaking the response |
 | `LogAuditExpressionsTest` | Every `@LogAudit` expression parses |
-| `AuditIntegrationTest` | Full requests: rows and lines for sign-in, failures and admin reads; the table refusing update, early delete and truncate; the admin search, its limits and its own audit entry |
+| `AuditIntegrationTest` | Full requests: rows and lines for sign-in, failures and admin reads; the table refusing update, early delete and truncate; the admin search and its limits |

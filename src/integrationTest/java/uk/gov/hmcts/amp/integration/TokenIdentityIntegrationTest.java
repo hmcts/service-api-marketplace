@@ -1,8 +1,5 @@
 package uk.gov.hmcts.amp.integration;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -14,10 +11,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -25,9 +20,9 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import uk.gov.hmcts.amp.audit.AuditInterceptor;
 import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
+import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import uk.gov.hmcts.amp.repository.ProductionRequestRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
 
@@ -79,8 +74,8 @@ class TokenIdentityIntegrationTest {
     @Autowired
     private UserRepository users;
 
-    private final Logger auditLogger = (Logger) LoggerFactory.getLogger(AuditInterceptor.AUDIT_LOGGER);
-    private final ListAppender<ILoggingEvent> auditLines = new ListAppender<>();
+    @Autowired
+    private AuditEventRepository auditEvents;
 
     @DynamicPropertySource
     static void serveTheSigningKeys(final DynamicPropertyRegistry registry) {
@@ -106,13 +101,6 @@ class TokenIdentityIntegrationTest {
         users.deleteAll();
         mockMvc.perform(post("/session").with(signedInAs(ADA, "ada@example.com", "Ada Lovelace")))
             .andExpect(status().isOk());
-        auditLines.start();
-        auditLogger.addAppender(auditLines);
-    }
-
-    @AfterEach
-    void stopCapturing() {
-        auditLogger.detachAppender(auditLines);
     }
 
     @Test
@@ -150,13 +138,16 @@ class TokenIdentityIntegrationTest {
     }
 
     @Test
-    void audit_line_should_name_the_tokens_user() throws Exception {
-        mockMvc.perform(delete(APPLICATIONS + "/no-such-client").header("Authorization", bearer(token(ADA))))
+    void audit_row_should_name_the_tokens_user() throws Exception {
+        final String target = "no-such-client-" + java.util.UUID.randomUUID();
+        mockMvc.perform(delete(APPLICATIONS + "/" + target).header("Authorization", bearer(token(ADA))))
             .andExpect(status().isNotFound());
 
-        assertThat(auditLines.list).singleElement().satisfies(line -> assertThat(line.getMDCPropertyMap())
-            .containsEntry("audit_action", "CONSUMER_APPLICATION_DELETED")
-            .containsEntry("audit_actor_oid", ADA));
+        assertThat(auditEvents.findAll()).filteredOn(row -> target.equals(row.getTarget()))
+            .singleElement().satisfies(row -> {
+                assertThat(row.getAction()).isEqualTo("CONSUMER_APPLICATION_DELETED");
+                assertThat(row.getActorOid()).isEqualTo(ADA);
+            });
     }
 
     @Test

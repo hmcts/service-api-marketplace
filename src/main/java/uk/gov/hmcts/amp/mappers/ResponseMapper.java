@@ -21,6 +21,10 @@ import uk.gov.hmcts.amp.openapi.model.ProductionRequest;
 import uk.gov.hmcts.amp.openapi.model.ProductionRequestDetail;
 import uk.gov.hmcts.amp.openapi.model.SubscriptionKey;
 import uk.gov.hmcts.amp.openapi.model.User;
+import uk.gov.hmcts.amp.openapi.model.AuditEvent;
+import uk.gov.hmcts.amp.openapi.model.AuditEventPage;
+import uk.gov.hmcts.amp.entity.AuditEventEntity;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 
@@ -99,5 +103,13 @@ public interface ResponseMapper {
     default List<ProductionRequestDetail.DataRecipientsEnum> dataRecipients(final List<String> recipients) {
         return recipients == null ? null
             : recipients.stream().map(ProductionRequestDetail.DataRecipientsEnum::fromValue).toList();
+    }
+
+    AuditEvent toAuditEvent(AuditEventEntity event);
+
+    List<AuditEvent> toAuditEvents(List<AuditEventEntity> events);
+
+    default AuditEventPage toAuditEventPage(final Page<AuditEventEntity> page) {
+        return new AuditEventPage(toAuditEvents(page.getContent()), page.getNumber(), page.getSize(), page.hasNext());
     }
 }

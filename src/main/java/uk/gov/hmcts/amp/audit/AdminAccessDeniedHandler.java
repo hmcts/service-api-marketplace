@@ -4,6 +4,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,6 +21,7 @@ import java.io.IOException;
  * runs, so {@link AuditInterceptor} never sees it. Without this, the only admin requests on record
  * would be the ones that succeeded.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AdminAccessDeniedHandler implements AccessDeniedHandler {
@@ -30,8 +32,13 @@ public class AdminAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(final HttpServletRequest request, final HttpServletResponse response,
                        final AccessDeniedException denied) throws IOException, ServletException {
-        auditWriter.write(AuditAction.ADMIN_ACCESS_DENIED, new AuditDetails(null, null, null), oid(),
-            HttpServletResponse.SC_FORBIDDEN, request.getMethod() + " " + request.getRequestURI());
+        try {
+            auditWriter.write(AuditAction.ADMIN_ACCESS_DENIED, new AuditDetails(null, null, null), oid(),
+                HttpServletResponse.SC_FORBIDDEN, request.getMethod() + " " + request.getRequestURI());
+        } catch (RuntimeException e) {
+            // A failed audit write must not turn the 403 into a 500.
+            log.error("Audit write failed for {}", AuditAction.ADMIN_ACCESS_DENIED, e);
+        }
         refusal.handle(request, response, denied);
     }
 

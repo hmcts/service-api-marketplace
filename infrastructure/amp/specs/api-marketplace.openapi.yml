@@ -35,10 +35,10 @@ tags:
     description: Service root and health
   - name: session
     description: Recording the person Entra has signed in
-  - name: users
-    description: Who has signed in, for support and debugging
   - name: admin
     description: Read-only views for the Marketplace Team. Admins only
+  - name: internal
+    description: Not part of the public API. Used only by the Marketplace Team
   - name: applications
     description: Entra application registrations and their APIM subscriptions
   - name: production-requests
@@ -127,7 +127,7 @@ paths:
         /admin/users leave out. A user is only ever created by signing
         in. Carries no secret of any kind.
       operationId: listUsers
-      tags: [users]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -153,7 +153,7 @@ paths:
         you will be holding when a call has come back "Sign in again". Admins
         only.
       operationId: getUser
-      tags: [users]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -189,7 +189,7 @@ paths:
         Every user whose status is ACTIVE, newest first, with how many
         applications each has made. Admins only.
       operationId: listAdminUsers
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -215,7 +215,7 @@ paths:
         the one given on their latest production credentials request. Admins
         only.
       operationId: getAdminUser
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -253,7 +253,7 @@ paths:
         subscribes to and whether production credentials have been requested
         for it. Admins only.
       operationId: listAdminApplications
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -278,7 +278,7 @@ paths:
         production credentials request. Never the client secret or a
         subscription key: only the owner can see those. Admins only.
       operationId: getAdminApplication
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -315,7 +315,7 @@ paths:
         Every production credentials request, oldest first, with its
         application, organisation and status. Admins only.
       operationId: listAdminProductionRequests
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       responses:
@@ -340,7 +340,7 @@ paths:
         APIs, and every answer given. The APIs are the ones the application
         subscribes to now. Admins only.
       operationId: getAdminProductionRequest
-      tags: [admin]
+      tags: [admin, internal]
       security:
         - adminToken: []
       parameters:
@@ -369,6 +369,98 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /admin/audit-events:
+    get:
+      summary: Search the audit trail, for an admin
+      description: >-
+        Audit entries, newest first, one per audited action: who did it, what
+        to, whether it worked and the correlation id that ties it to the
+        request's logs. Filters combine with AND. The window runs from `from`
+        (default 30 days before `to`) to `to` (default now) and may be at most
+        366 days. Kept for 6 years. Each search is itself audited. Admins only.
+      operationId: searchAuditEvents
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: actor
+          in: query
+          required: false
+          description: Entra object id of the person who acted
+          schema:
+            type: string
+          example: aaaaaaaa-1111-2222-3333-444444444444
+        - name: target
+          in: query
+          required: false
+          description: >-
+            What was acted on: a client id, subscription name, request
+            reference, user id or Entra object id
+          schema:
+            type: string
+          example: amp-user001-case-viewer-slc
+        - name: action
+          in: query
+          required: false
+          description: One audited action
+          schema:
+            type: string
+          example: CONSUMER_SUBSCRIPTION_KEY_VALUE_READ
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [SUCCESS, FAILURE]
+        - name: from
+          in: query
+          required: false
+          description: Earliest time, inclusive
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-01T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: Latest time, exclusive
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-01T00:00:00Z'
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page number
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Entries per page
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: One page of entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
 
   /applications:
     get:
@@ -1533,6 +1625,76 @@ components:
         dataCombinedDescription:
           type: string
           nullable: true
+
+    AuditEvent:
+      type: object
+      description: >-
+        One audited action. Never holds key values, secrets, tokens, names or
+        emails.
+      required: [occurredAt, action, outcome]
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T10:15:30Z'
+        action:
+          type: string
+          example: CONSUMER_SUBSCRIPTION_KEY_VALUE_READ
+        outcome:
+          type: string
+          enum: [SUCCESS, FAILURE]
+        status:
+          type: integer
+          format: int32
+          nullable: true
+          description: The HTTP status the action ended with
+          example: 200
+        actorOid:
+          type: string
+          nullable: true
+          description: Entra object id of the person who acted
+          example: aaaaaaaa-1111-2222-3333-444444444444
+        target:
+          type: string
+          nullable: true
+          description: What was acted on
+          example: amp-user001-case-viewer-slc
+        endpoint:
+          type: string
+          nullable: true
+          description: Method and route template
+          example: GET /apim/subscription-keys/{name}/values
+        api:
+          type: string
+          nullable: true
+          description: API short code, where the action concerns one API
+          example: slc
+        correlationId:
+          type: string
+          nullable: true
+          description: The request's X-Correlation-Id
+          example: c0ffee12-0000-0000-0000-000000000001
+
+    AuditEventPage:
+      type: object
+      required: [events, page, size, hasMore]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        page:
+          type: integer
+          format: int32
+          example: 0
+        size:
+          type: integer
+          format: int32
+          example: 50
+        hasMore:
+          type: boolean
+          description: Whether the next page has entries
+          example: false
 
     NewApplication:
       type: object

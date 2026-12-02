@@ -13,8 +13,13 @@ import uk.gov.hmcts.amp.openapi.model.AdminProductionRequestDetail;
 import uk.gov.hmcts.amp.openapi.model.AdminProductionRequestSummary;
 import uk.gov.hmcts.amp.openapi.model.AdminUser;
 import uk.gov.hmcts.amp.openapi.model.AdminUserDetail;
+import uk.gov.hmcts.amp.openapi.model.AuditEventPage;
+import uk.gov.hmcts.amp.openapi.model.User;
 import uk.gov.hmcts.amp.services.AdminService;
+import uk.gov.hmcts.amp.services.AuditEventService;
+import uk.gov.hmcts.amp.services.UserService;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Slf4j
@@ -23,6 +28,8 @@ import java.util.List;
 public class AdminController implements AdminApi {
 
     private final AdminService admin;
+    private final AuditEventService auditEvents;
+    private final UserService users;
     private final ResponseMapper mapper;
 
     @Override
@@ -37,6 +44,20 @@ public class AdminController implements AdminApi {
     public AdminUserDetail getAdminUser(final Long userId) {
         log.info("Read user {} for an admin", userId);
         return mapper.toAdminUserDetail(admin.getUser(userId));
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.ADMIN_USERS_LISTED)
+    public List<User> listUsers() {
+        log.info("List marketplace users");
+        return mapper.toUsers(users.list());
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.ADMIN_USER_VIEWED, target = "#userId")
+    public User getUser(final String userId) {
+        log.info("Read marketplace user {}", userId);
+        return mapper.toUser(users.get(userId));
     }
 
     @Override
@@ -65,5 +86,14 @@ public class AdminController implements AdminApi {
     public AdminProductionRequestDetail getAdminProductionRequest(final String reference) {
         log.info("Read production credentials request {} for an admin", reference);
         return mapper.toAdminProductionRequestDetail(admin.getProductionRequest(reference));
+    }
+
+    @Override
+    public AuditEventPage searchAuditEvents(final String actor, final String target, final String action,
+                                            final String outcome, final OffsetDateTime from,
+                                            final OffsetDateTime to, final Integer page, final Integer size) {
+        log.info("Search the audit trail for an admin");
+        return mapper.toAuditEventPage(auditEvents.search(
+            new AuditEventService.Search(actor, target, action, outcome, from, to, page, size)));
     }
 }

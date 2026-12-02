@@ -1,49 +1,48 @@
 package uk.gov.hmcts.amp.audit;
 
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import uk.gov.hmcts.amp.entity.AuditEventEntity;
+import uk.gov.hmcts.amp.filters.TracingFilter;
+import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import uk.gov.hmcts.amp.services.ClockService;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
-
-/** The one place an audit line is written, so every one of them carries the same fields. */
+/** Saves the audit_event row. Never throws. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AuditWriter {
 
-    public static final String AUDIT_LOGGER = "AUDIT";
-
-    private static final Logger AUDIT = LoggerFactory.getLogger(AUDIT_LOGGER);
+    public static final String NOT_SAVED = "Audit entry not saved";
 
     private final ClockService clockService;
+    private final AuditEventRepository auditEvents;
 
     public void write(final AuditAction action, final AuditDetails details, final String actorOid,
                       final int status, final String endpoint) {
-        final String outcome = HttpStatusCode.valueOf(status).is2xxSuccessful() ? "SUCCESS" : "FAILURE";
-
-        final Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("audit_action", action.name());
-        fields.put("audit_target", details.target());
-        fields.put("audit_outcome", outcome);
-        fields.put("audit_status", String.valueOf(status));
-        fields.put("audit_actor_oid", details.actor() != null ? details.actor() : actorOid);
-        fields.put("audit_endpoint", endpoint);
-        fields.put("audit_api", details.api());
-        fields.put("audit_occurred_at", clockService.now().toString());
-        fields.values().removeIf(Objects::isNull);
-
-        // Fields go via MDC: the canonical logback.xml emits MDC as JSON but has no arguments provider.
-        fields.forEach(MDC::put);
+        final String actor = details.actor() != null ? details.actor() : actorOid;
         try {
-            AUDIT.info("{} {}", details.target() == null ? action : action + " " + details.target(), outcome);
-        } finally {
-            fields.keySet().forEach(MDC::remove);
+            final AuditEventEntity event = new AuditEventEntity();
+            event.setOccurredAt(clockService.nowOffsetUTC());
+            event.setAction(action.name());
+            event.setOutcome(outcome(status));
+            event.setStatus(status);
+            event.setActorOid(actor);
+            event.setTarget(details.target());
+            event.setEndpoint(endpoint);
+            event.setApi(details.api());
+            event.setCorrelationId(MDC.get(TracingFilter.MDC_CORRELATION_ID));
+            auditEvents.save(event);
+        } catch (RuntimeException e) {
+            // This line is then the only copy of the entry; its timestamp is the time of the action.
+            log.error("{}: action={} outcome={} status={} actor_oid={} target={} endpoint={} api={}",
+                NOT_SAVED, action, outcome(status), status, actor, details.target(), endpoint, details.api(), e);
         }
+    }
+
+    private static String outcome(final int status) {
+        return status >= 200 && status < 300 ? "SUCCESS" : "FAILURE";
     }
 }

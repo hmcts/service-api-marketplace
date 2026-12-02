@@ -42,7 +42,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
-    # Pipelines share a single aat database, so a PR's preview can record migrations that never reach master.
+    # missing: AAT records migrations from old PR previews that never reached master.
+    # future: an older image can start against a database a newer one has migrated.
     ignore-migration-patterns: "*:missing,*:future"
 
 apim:
@@ -61,14 +62,6 @@ apim:
     rcc: ${APIM_TRY_IT_NOW_API_RCC:try-it-now-rcc}
     pcd: ${APIM_TRY_IT_NOW_API_PCD:try-it-now-pcd}
     dl: ${APIM_TRY_IT_NOW_API_DL:try-it-now-dl}
-
-audit:
-  ingestion:
-    # Off: audit goes to AppTraces. On: to AmpAudit_CL (docs/AUDIT.md).
-    enabled: ${AUDIT_INGESTION_ENABLED:false}
-    endpoint: ${AUDIT_INGESTION_ENDPOINT:}
-    rule-id: ${AUDIT_INGESTION_RULE_ID:}
-    environment: ${ENVIRONMENT_NAME:UNKNOWN}
 
 notify:
   api-key: ${NOTIFY_API_KEY:}

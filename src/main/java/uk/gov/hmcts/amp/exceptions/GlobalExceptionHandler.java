@@ -1,5 +1,7 @@
 package uk.gov.hmcts.amp.exceptions;
 
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import uk.gov.hmcts.amp.domain.ErrorResponse;
@@ -37,6 +40,24 @@ public class GlobalExceptionHandler {
             .collect(Collectors.joining(" "));
         log.warn("Request rejected by validation: {}", message);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse(message));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(final ConstraintViolationException exception) {
+        final String message = exception.getConstraintViolations().stream()
+            .map(violation -> parameterName(violation) + " " + violation.getMessage() + ".")
+            .distinct()
+            .collect(Collectors.joining(" "));
+        log.warn("Request rejected by parameter validation: {}", message);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse(message));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleParameterTypeMismatch(
+            final MethodArgumentTypeMismatchException exception) {
+        log.warn("Request rejected, unreadable parameter: {}", exception.getName());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(errorResponse(String.format("%s could not be read.", exception.getName())));
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
@@ -95,5 +116,10 @@ public class GlobalExceptionHandler {
 
     private ErrorResponse errorResponse(final String message) {
         return new ErrorResponse(message, clockService.now(), MDC.get(MDC_CORRELATION_ID));
+    }
+
+    private static String parameterName(final ConstraintViolation<?> violation) {
+        final String path = violation.getPropertyPath().toString();
+        return path.substring(path.lastIndexOf('.') + 1);
     }
 }

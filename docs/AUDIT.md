@@ -79,30 +79,12 @@ Admins (the `amp_admin` app role) search it at `GET /admin/audit-events`, newest
 
 Each search is itself audited as `ADMIN_AUDIT_EVENTS_VIEWED`.
 
-For the last 90 days, the `AUDIT` lines are also in App Insights. In the Log Analytics workspace:
+If the database was down, look for entries that were logged but not saved. Run this in Log Analytics:
 
 ```kusto
 AppTraces
-| where TimeGenerated > ago(7d) and Properties.LoggerName == "AUDIT"
-| project TimeGenerated,
-          action = tostring(Properties.audit_action),
-          target = tostring(Properties.audit_target),
-          outcome = tostring(Properties.audit_outcome),
-          actor = tostring(Properties.audit_actor_oid),
-          saved = tostring(Properties.audit_saved),
-          correlationId = tostring(Properties["X-Correlation-Id"])
-| order by TimeGenerated desc
-```
-
-Everything else in the request behind one entry:
-
-```kusto
-let id = "<correlation id>";
-let ops = AppTraces | where TimeGenerated > ago(7d) and tostring(Properties["X-Correlation-Id"]) == id | distinct OperationId;
-union AppTraces, AppRequests, AppDependencies, AppExceptions
-| where TimeGenerated > ago(7d) and OperationId in (ops)
-| project TimeGenerated, Type, Message, Name, ResultCode
-| order by TimeGenerated asc
+| where TimeGenerated > ago(7d) and Properties.LoggerName == "AUDIT" and Properties.audit_saved == "false"
+| project TimeGenerated, Message, Properties
 ```
 
 ## Adding an audited endpoint

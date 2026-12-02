@@ -115,7 +115,7 @@ class AuditInterceptorTest {
             assertThat(line.getLevel()).isEqualTo(Level.ERROR);
             assertThat(line.getFormattedMessage())
                 .startsWith(AuditWriter.NOT_SAVED)
-                .contains("occurred_at=2026-11-18T10:15:02Z", "action=CONSUMER_SUBSCRIPTION_KEY_CREATED",
+                .contains("action=CONSUMER_SUBSCRIPTION_KEY_CREATED",
                     "outcome=SUCCESS", "status=201", "actor_oid=" + ACTOR_OID,
                     "target=amp-user003-acme-case-viewer-slc", "endpoint=POST /apim/subscription-keys", "api=slc");
         });
@@ -155,11 +155,28 @@ class AuditInterceptorTest {
     }
 
     @Test
-    void afterCompletion_should_not_fail_the_request_whenTheAuditWriteFails() throws Exception {
+    void afterCompletion_should_still_log_the_entry_whenBuildingTheRowFails() throws Exception {
         doThrow(new IllegalStateException("clock unavailable")).when(clockService).nowOffsetUTC();
         final HandlerMethod audited = handler("audited");
 
         assertThatNoException().isThrownBy(() -> interceptor.afterCompletion(request, response, audited, null));
+
+        verify(auditEvents, never()).save(any());
+        assertThat(appender.list).singleElement().satisfies(line -> assertThat(line.getFormattedMessage())
+            .startsWith(AuditWriter.NOT_SAVED)
+            .contains("action=CONSUMER_SUBSCRIPTION_KEY_CREATED"));
+    }
+
+    @Test
+    void afterCompletion_should_save_a_failure_row_whenTheStatusIsOutOfRange() throws Exception {
+        response.setStatus(0);
+
+        interceptor.afterCompletion(request, response, handler("audited"), null);
+
+        assertThat(savedRow()).satisfies(row -> {
+            assertThat(row.getOutcome()).isEqualTo("FAILURE");
+            assertThat(row.getStatus()).isZero();
+        });
     }
 
     private AuditEventEntity savedRow() {

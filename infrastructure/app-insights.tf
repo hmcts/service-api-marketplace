@@ -1,4 +1,3 @@
-# No longer written to: telemetry goes to the shared hmcts-<env> workspace. Remove once its older logs are not needed.
 resource "azurerm_log_analytics_workspace" "this" {
   name                = "${var.product}-${var.component}-${var.env}"
   location            = var.location

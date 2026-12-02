@@ -55,7 +55,7 @@ Created by `V1.035__create_audit_event.sql`.
 
 Keys, secrets, tokens, names, emails and request bodies are never recorded. There are no foreign keys, so an entry outlives the user, application or request it describes.
 
-The table is append-only. Triggers refuse every `UPDATE`, every `TRUNCATE`, and any `DELETE` of a row younger than 2191 days (six years). A purge job can delete older rows with no switch to turn off. The triggers stop mistakes, not the table's owner, who could drop them in a migration. A separate insert-only database user for the app would close that gap.
+The table is append-only. Triggers refuse every `UPDATE`, every `TRUNCATE`, and any `DELETE` of a row younger than 2191 days (six years). A purge job can delete older rows with no switch to turn off. The triggers guard against mistakes. The table's owner could still drop them in a migration.
 
 Every environment keeps six years, test environments included. The volume is small, and one rule everywhere keeps the trigger the same in every database.
 

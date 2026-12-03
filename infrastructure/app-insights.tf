@@ -27,6 +27,32 @@ moved {
   to   = module.application_insights.azurerm_application_insights.this
 }
 
+# The resource group lock refuses deletes, and the table still holds audit records, so stop
+# managing the old audit ingestion resources instead of destroying them.
+removed {
+  from = azurerm_log_analytics_workspace_table_custom_log.audit
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = azurerm_monitor_data_collection_rule.audit
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = azurerm_role_assignment.audit_publisher
+
+  lifecycle {
+    destroy = false
+  }
+}
+
 # Whole agent config as one secret, so each environment points APPLICATIONINSIGHTS_CONFIGURATION_FILE at its own mount path.
 resource "azurerm_key_vault_secret" "app_insights_config" {
   name = "app-insights-config"

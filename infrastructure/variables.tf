@@ -85,3 +85,8 @@ variable "log_analytics_retention_days" {
 variable "log_analytics_daily_quota_gb" {
   default = 1
 }
+
+variable "service_alerts_enabled" {
+  description = "Whether the service alerts post to the team Slack channel"
+  default     = false
+}

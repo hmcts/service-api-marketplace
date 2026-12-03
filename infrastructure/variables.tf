@@ -90,3 +90,8 @@ variable "service_alerts_enabled" {
   description = "Whether the service alerts post to the team Slack channel"
   default     = false
 }
+
+variable "alert_limit_reached" {
+  description = "Create the App Insights daily cap alert as a log search alert, where the subscription has used its 100 activity log alerts"
+  default     = false
+}

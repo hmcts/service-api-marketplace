@@ -19,6 +19,7 @@ module "application_insights" {
   application_type     = "java"
   sampling_percentage  = 100
   daily_data_cap_in_gb = var.log_analytics_daily_quota_gb
+  alert_limit_reached  = var.alert_limit_reached
   common_tags          = local.tags
 }
 

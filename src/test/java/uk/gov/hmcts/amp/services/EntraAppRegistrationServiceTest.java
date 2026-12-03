@@ -352,6 +352,19 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void finding_an_application_should_ask_graph_for_that_client_id_rather_than_list_them_all() {
+        stubApplicationList();
+        mockEntra.stubFor(delete(urlPathMatching("/applications/.*")).willReturn(aResponse().withStatus(204)));
+
+        service.delete(CLIENT_ID);
+
+        mockEntra.verify(1, getRequestedFor(urlPathEqualTo("/applications")));
+        mockEntra.verify(getRequestedFor(urlPathEqualTo("/applications"))
+            .withQueryParam("$filter", equalTo("appId eq '" + CLIENT_ID + "'")));
+        assertThat(calls(DependencyMetrics.GRAPH, "find_application", "success")).isEqualTo(1);
+    }
+
+    @Test
     void removing_a_just_registered_application_should_go_straight_to_its_object_id() {
         mockEntra.stubFor(delete(urlPathEqualTo("/applications/" + OBJECT_ID)).willReturn(aResponse().withStatus(204)));
 
@@ -487,7 +500,8 @@ class EntraAppRegistrationServiceTest {
     }
 
     private void stubApplicationList() {
-        mockEntra.stubFor(get(urlPathEqualTo("/applications")).willReturn(json("""
+        mockEntra.stubFor(get(urlPathEqualTo("/applications"))
+            .withQueryParam("$filter", equalTo("appId eq '" + CLIENT_ID + "'")).willReturn(json("""
             {"value":[{"id":"%s","appId":"%s","displayName":"Team Alpha"}]}"""
             .formatted(OBJECT_ID, CLIENT_ID))));
     }

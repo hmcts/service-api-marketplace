@@ -143,12 +143,23 @@ public class EntraAppRegistrationService {
         }
     }
 
+    /** One filtered call, so finding an application costs the same however many the tenant holds. */
     private AppRegistration byClientId(final String clientId) {
-        return list().stream()
-            .filter(application -> clientId.equals(application.clientId()))
-            .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                "No application with client id " + clientId));
+        ApplicationCollectionResponse found = metrics.time(GRAPH, "find_application", () ->
+            graph.applications().get(request -> {
+                request.queryParameters.filter = "appId eq '" + clientId + "'";
+                request.queryParameters.select = new String[] {"id", "appId", "displayName", "createdDateTime"};
+            }));
+        if (found == null || found.getValue() == null || found.getValue().isEmpty()) {
+            throw noApplication(clientId);
+        }
+        Application application = found.getValue().getFirst();
+        return AppRegistration.summary(application.getId(), application.getAppId(), application.getDisplayName(),
+            application.getCreatedDateTime());
+    }
+
+    private static ResponseStatusException noApplication(final String clientId) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "No application with client id " + clientId);
     }
 
     private Application createApplication(final String applicationName) {

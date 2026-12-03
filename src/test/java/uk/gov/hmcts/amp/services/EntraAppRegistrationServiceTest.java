@@ -5,6 +5,7 @@ import com.azure.core.credential.TokenCredential;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -52,6 +54,8 @@ class EntraAppRegistrationServiceTest {
     private static final String ASSIGNED_TO = "/servicePrincipals/" + API_SP_ID + "/appRoleAssignedTo";
     private static final int ATTEMPTS = 4;
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final DependencyMetrics metrics = new DependencyMetrics(registry);
     private WireMockServer mockEntra;
     private EntraAppRegistrationService service;
 
@@ -66,7 +70,7 @@ class EntraAppRegistrationServiceTest {
         GraphServiceClient sdk = new GraphServiceClient(noRealCredential, "https://graph.microsoft.com/.default");
         sdk.getRequestAdapter().setBaseUrl(mockEntra.baseUrl());
 
-        service = new EntraAppRegistrationService(sdk, properties("a-secret"));
+        service = new EntraAppRegistrationService(sdk, properties("a-secret"), metrics);
     }
 
     @AfterEach
@@ -122,6 +126,7 @@ class EntraAppRegistrationServiceTest {
         mockEntra.verify(postRequestedFor(urlPathEqualTo(ASSIGNED_TO)).withRequestBody(equalToJson("""
             {"principalId":"%s","resourceId":"%s","appRoleId":"%s"}"""
             .formatted(CONSUMER_SP_ID, API_SP_ID, ROLE_ID), true, true)));
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
     }
 
     @Test
@@ -421,6 +426,8 @@ class EntraAppRegistrationServiceTest {
 
         // A registration whose secret was shown but whose access failed is worse than none.
         mockEntra.verify(deleteRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID)));
+        assertThat(calls("graph", "grant_role", "client_error")).isEqualTo(1);
+        assertThat(calls("graph", "delete_application", "success")).isEqualTo(1);
     }
 
     @Test
@@ -451,7 +458,7 @@ class EntraAppRegistrationServiceTest {
     @Test
     void an_unconfigured_credential_should_be_unavailable_rather_than_reaching_graph() {
         EntraAppRegistrationService unconfigured =
-            new EntraAppRegistrationService(null, properties("NOT_SET"));
+            new EntraAppRegistrationService(null, properties("NOT_SET"), metrics);
 
         assertThatThrownBy(unconfigured::list)
             .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -511,5 +518,10 @@ class EntraAppRegistrationServiceTest {
 
     private ResponseDefinitionBuilder json(final String body) {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(body);
+    }
+
+    private double calls(final String system, final String operation, final String outcome) {
+        return registry.get(DependencyMetrics.CALLS).tag("system", system).tag("operation", operation)
+            .tag("outcome", outcome).timer().count();
     }
 }

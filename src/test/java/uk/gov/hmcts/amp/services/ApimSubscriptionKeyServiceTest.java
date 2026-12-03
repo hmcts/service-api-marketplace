@@ -9,6 +9,7 @@ import com.azure.resourcemanager.apimanagement.models.SubscriptionCreateParamete
 import com.azure.resourcemanager.apimanagement.models.SubscriptionKeysContract;
 import com.azure.resourcemanager.apimanagement.models.SubscriptionState;
 import com.azure.resourcemanager.apimanagement.models.Subscriptions;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.ApimProperties;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,8 @@ class ApimSubscriptionKeyServiceTest {
     private static final String ABSENT = "amp-user001-nobody";
     private static final String SOMEONE_ELSES = "amp-user002-team-beta";
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final DependencyMetrics metrics = new DependencyMetrics(registry);
     private Subscriptions subscriptions;
     private ApimSubscriptionKeyService service;
 
@@ -57,7 +61,7 @@ class ApimSubscriptionKeyServiceTest {
         lenient().when(users.requireSignedIn(OID)).thenReturn(caller);
         service = new ApimSubscriptionKeyService(apim, users,
             new ApimProperties("a-tenant", "a-subscription", RESOURCE_GROUP, SERVICE_NAME,
-                "https://amp-portal.example", Map.of()));
+                "https://amp-portal.example", Map.of()), metrics);
     }
 
     @Test
@@ -106,6 +110,9 @@ class ApimSubscriptionKeyServiceTest {
         assertThat(sent.getValue().state()).isEqualTo(SubscriptionState.ACTIVE);
         assertThat(result.primaryKey()).isEqualTo("primary-key-value");
         assertThat(result.secondaryKey()).isEqualTo("secondary-key-value");
+        assertThat(calls("apim", "get_subscription", "not_found")).isEqualTo(1);
+        assertThat(calls("apim", "create_subscription", "success")).isEqualTo(1);
+        assertThat(calls("apim", "get_keys", "success")).isEqualTo(1);
     }
 
     @Test
@@ -152,6 +159,7 @@ class ApimSubscriptionKeyServiceTest {
             .isInstanceOf(ResponseStatusException.class);
 
         verify(subscriptions).delete(RESOURCE_GROUP, SERVICE_NAME, NAME, "*");
+        assertThat(calls("apim", "get_keys", "server_error")).isEqualTo(1);
     }
 
     @Test
@@ -327,5 +335,10 @@ class ApimSubscriptionKeyServiceTest {
         HttpResponse response = mock(HttpResponse.class);
         when(response.getStatusCode()).thenReturn(statusCode);
         return response;
+    }
+
+    private double calls(final String system, final String operation, final String outcome) {
+        return registry.get(DependencyMetrics.CALLS).tag("system", system).tag("operation", operation)
+            .tag("outcome", outcome).timer().count();
     }
 }

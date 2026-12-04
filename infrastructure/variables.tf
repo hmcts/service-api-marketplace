@@ -39,6 +39,14 @@ variable "pgsql_sku" {
   default = "GP_Standard_D2s_v3"
 }
 
+# Major version of the Azure Postgres Flexible Server. Stays at 16 unless an environment's tfvars
+# overrides it, so the upgrade to 18 can go one environment at a time (sandbox, demo, aat, prod).
+# Azure upgrades the server in place. It can never be downgraded, because that would create a
+# new, empty server.
+variable "pgsql_version" {
+  default = "16"
+}
+
 variable "pgsql_subnet_suffix" {
   default = null
 }

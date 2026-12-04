@@ -7,7 +7,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 public class TestContainersInitialise implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine")
         .withDatabaseName("marketplace")
         .withUsername("marketplace")
         .withPassword("marketplace");

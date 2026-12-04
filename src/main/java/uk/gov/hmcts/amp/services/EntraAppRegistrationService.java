@@ -193,10 +193,16 @@ public class EntraAppRegistrationService {
         }
     }
 
+    /**
+     * The body is built per attempt. A Kiota model serialises its properties once and reports
+     * itself unchanged afterwards, so resending one instance sends an empty body, and Graph
+     * answers "The required parameter keyId not passed" to every attempt after the first.
+     */
     private void removePassword(final String objectId, final String keyId) {
-        RemovePasswordPostRequestBody request = new RemovePasswordPostRequestBody();
-        request.setKeyId(UUID.fromString(keyId));
+        final UUID key = UUID.fromString(keyId);
         withRetry("remove password", () -> {
+            RemovePasswordPostRequestBody request = new RemovePasswordPostRequestBody();
+            request.setKeyId(key);
             graph.applications().byApplicationId(objectId).removePassword().post(request);
             return null;
         });

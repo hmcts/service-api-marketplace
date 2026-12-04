@@ -91,6 +91,11 @@ variable "service_alerts_enabled" {
   default     = false
 }
 
+variable "no_telemetry_alert_enabled" {
+  description = "Whether to alert when the web or the service sends no telemetry; only where both already send it"
+  default     = false
+}
+
 variable "alert_limit_reached" {
   description = "Create the App Insights daily cap alert as a log search alert, where the subscription has used its 100 activity log alerts"
   default     = false

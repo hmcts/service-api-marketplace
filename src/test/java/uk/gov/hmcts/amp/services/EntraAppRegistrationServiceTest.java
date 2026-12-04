@@ -53,6 +53,11 @@ class EntraAppRegistrationServiceTest {
     private static final List<ApiGrant> SLC_GRANT = List.of(new ApiGrant("slc", API_CLIENT_ID, "app.read"));
     private static final String ASSIGNED_TO = "/servicePrincipals/" + API_SP_ID + "/appRoleAssignedTo";
     private static final int ATTEMPTS = 4;
+    // What Entra answers while an add on the same application is still settling. A 503 is no
+    // substitute: the SDK retries that itself, resending bytes it has already serialised.
+    private static final String CONCURRENT_REQUESTS = """
+        {"error":{"code":"Request_MultipleObjectsWithSameKeyValue",
+         "message":"Error due to concurrent requests being made to the tenant."}}""";
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final DependencyMetrics metrics = new DependencyMetrics(registry);
@@ -309,6 +314,27 @@ class EntraAppRegistrationServiceTest {
         assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
         mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
         mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
+    }
+
+    @Test
+    void retrying_a_removal_should_send_the_key_id_on_every_attempt() {
+        stubApplicationList();
+        stubAddPassword();
+        String removePassword = "/applications/" + OBJECT_ID + "/removePassword";
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("busy once")
+            .whenScenarioStateIs(STARTED)
+            .willReturn(json(CONCURRENT_REQUESTS).withStatus(400)).willSetStateTo("retrying"));
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("busy once")
+            .whenScenarioStateIs("retrying")
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        // Entra refuses the removal while the add on the same application is still settling, so
+        // the retry is the attempt that has to carry the key id, not only the first one.
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(removePassword))
             .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
     }
 

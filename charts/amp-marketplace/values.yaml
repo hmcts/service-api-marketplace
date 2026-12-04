@@ -1,7 +1,7 @@
 java:
   replicas: 2
   applicationPort: 8080
-  image: 'hmctsprod.azurecr.io/amp/marketplace:prod-c4fb04a-20261204113855'
+  image: 'hmctsprod.azurecr.io/amp/marketplace:latest'
   ingressHost: amp-marketplace-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal
   aadIdentityName: amp
   environment:

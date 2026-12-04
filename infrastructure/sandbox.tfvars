@@ -10,5 +10,4 @@ apim_subscription_id = "bd2864ed-4f3e-45ed-9c6a-8d179674bab1" # DTS-SPS-SBOX
 apim_resource_group  = "rg-sps-platform-sbox"
 apim_service_name    = "sps-api-mgmt-sbox"
 
-# First environment on Postgres 18; demo, aat and prod follow once this has been checked.
 pgsql_version = "18"

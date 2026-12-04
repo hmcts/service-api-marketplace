@@ -19,6 +19,10 @@ resource "azurerm_monitor_action_group" "slack" {
 }
 
 locals {
+  web_host          = var.env == "prod" ? "amp-marketplace-web.platform.hmcts.net" : "amp-marketplace-web.${var.env}.platform.hmcts.net"
+  web_health_test   = "${var.product}-${var.component}-${var.env}-web-health"
+  monitored_app_ids = ["amp-marketplace", "amp-marketplace-web"]
+
   # Each query returns rows only while its condition holds.
   service_alerts = {
     server-errors = {
@@ -49,11 +53,64 @@ locals {
         | where tostring(customDimensions["Logger Message"]) startswith "Audit entry not saved"
       EOT
     }
+    web-unreachable = {
+      description = "The web health check failed from at least two test locations in 15 minutes."
+      severity    = 1
+      query       = <<-EOT
+        availabilityResults
+        | where name == "${local.web_health_test}"
+        | summarize FailedLocations = dcountif(location, success == false)
+        | where FailedLocations >= 2
+      EOT
+    }
+  }
+
+  # Fires for each app that has sent nothing in 15 minutes: its metrics report every minute whether or not
+  # anyone is using it, so silence means it is down.
+  telemetry_alerts = {
+    no-telemetry = {
+      description = "The web or the service has sent no telemetry for 15 minutes."
+      severity    = 1
+      query       = <<-EOT
+        datatable(App: string) ${jsonencode(local.monitored_app_ids)}
+        | join kind = leftanti (union requests, customMetrics, traces | distinct App = cloud_RoleName) on App
+      EOT
+    }
   }
 }
 
+resource "azurerm_application_insights_standard_web_test" "web_health" {
+  count = var.service_alerts_enabled ? 1 : 0
+
+  name                    = local.web_health_test
+  resource_group_name     = azurerm_resource_group.rg.name
+  location                = var.location
+  application_insights_id = module.application_insights.id
+  description             = "GET /health on the web from three locations every 5 minutes."
+  frequency               = 300
+  timeout                 = 30
+  enabled                 = true
+  retry_enabled           = true
+  geo_locations           = ["emea-gb-db3-azr", "emea-ru-msa-edge", "emea-nl-ams-azr"]
+
+  request {
+    url = "https://${local.web_host}/health"
+  }
+
+  validation_rules {
+    expected_status_code        = 200
+    ssl_check_enabled           = true
+    ssl_cert_remaining_lifetime = 7
+  }
+
+  tags = merge(local.tags, { "hidden-link:${module.application_insights.id}" = "Resource" })
+}
+
 resource "azurerm_monitor_scheduled_query_rules_alert_v2" "service" {
-  for_each = var.service_alerts_enabled ? local.service_alerts : {}
+  for_each = merge(
+    var.service_alerts_enabled ? local.service_alerts : {},
+    var.no_telemetry_alert_enabled ? local.telemetry_alerts : {},
+  )
 
   name                 = "${var.product}-${var.component}-${var.env}-${each.key}"
   description          = each.value.description

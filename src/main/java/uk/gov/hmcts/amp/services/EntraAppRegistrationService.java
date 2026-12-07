@@ -49,6 +49,9 @@ public class EntraAppRegistrationService {
         T call();
     }
 
+    /** What Graph answers when an assignment names a service principal that has not replicated yet. */
+    private static final String NOT_YET_REPLICATED = "Not a valid reference update";
+
     private final GraphServiceClient graph;
     private final EntraProperties config;
     private final DependencyMetrics metrics;
@@ -241,13 +244,8 @@ public class EntraAppRegistrationService {
             "No service principal for the API " + resourceAppId);
 
         UUID roleId = appRoleId(apiPrincipalId, roleValue);
-        AppRoleAssignment assignment = new AppRoleAssignment();
-        assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
-        assignment.setResourceId(UUID.fromString(apiPrincipalId));
-        assignment.setAppRoleId(roleId);
         try {
-            metrics.time(GRAPH, "grant_role", () -> graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
-                .appRoleAssignedTo().post(assignment));
+            metrics.run(GRAPH, "grant_role", () -> assignRole(consumerPrincipalId, apiPrincipalId, roleId));
         } catch (final ApiException e) {
             // Graph refuses a role the application already holds, which is the state the caller asked for.
             if (holds(consumerPrincipalId, apiPrincipalId, roleId)) {
@@ -257,6 +255,37 @@ public class EntraAppRegistrationService {
             throw assignmentRefused(e);
         }
         log.info("Granted {} on {} to application {}", roleValue, resourceAppId, consumerClientId);
+    }
+
+    /**
+     * Graph is eventually consistent: the consumer's service principal can be found on one replica
+     * and still be unknown to the one that takes the assignment, which answers "Not a valid reference
+     * update." That clears within seconds, so only that answer is retried; any other refusal goes
+     * straight back to the caller. The body is built per attempt, as a Kiota model serialises once.
+     */
+    private void assignRole(final String consumerPrincipalId, final String apiPrincipalId, final UUID roleId) {
+        for (int attempt = 1; ; attempt++) {
+            AppRoleAssignment assignment = new AppRoleAssignment();
+            assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
+            assignment.setResourceId(UUID.fromString(apiPrincipalId));
+            assignment.setAppRoleId(roleId);
+            try {
+                graph.servicePrincipals().byServicePrincipalId(apiPrincipalId).appRoleAssignedTo().post(assignment);
+                return;
+            } catch (final ApiException e) {
+                if (!notYetReplicated(e) || attempt >= config.maxAttempts()) {
+                    throw e;
+                }
+                log.warn("Graph does not know service principal {} yet; assigning the role again ({}/{})",
+                    consumerPrincipalId, attempt, config.maxAttempts());
+                pause(config.retryDelayMillis());
+            }
+        }
+    }
+
+    private static boolean notYetReplicated(final ApiException refusal) {
+        return refusal.getResponseStatusCode() == HttpStatus.BAD_REQUEST.value()
+            && refusal.getMessage() != null && refusal.getMessage().contains(NOT_YET_REPLICATED);
     }
 
     /**

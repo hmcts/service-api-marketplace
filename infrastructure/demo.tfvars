@@ -7,3 +7,5 @@ apim_resource_group  = "rg-sps-platform-demo"
 apim_service_name    = "sps-api-mgmt-demo"
 
 alert_limit_reached = true
+
+pgsql_version = "18"

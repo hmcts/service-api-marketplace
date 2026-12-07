@@ -7,3 +7,8 @@ apim_resource_group  = "rg-sps-platform-aat"
 apim_service_name    = "sps-api-mgmt-aat"
 
 superseded_vault_id = "/subscriptions/1c4f0704-a29e-403d-b719-b90c34ef14c9/resourceGroups/amp-marketplace-aat/providers/Microsoft.KeyVault/vaults/amp-aat"
+
+service_alerts_enabled     = true
+no_telemetry_alert_enabled = true
+
+pgsql_version = "18"

@@ -6,6 +6,16 @@ The purpose of this template is to speed up the creation of new Spring applicati
 and help keep the same standards across multiple teams. If you need to create a new app, you can
 simply use this one as a starting point and build on top of it.
 
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [Marketplace API](docs/MARKETPLACE-API.md) | The endpoints and their responses |
+| [APIM subscription keys](docs/APIM-SUBSCRIPTION-KEYS.md) | Creating and managing consumer keys in API Management |
+| [Entra application registrations](docs/ENTRA-APP-REGISTRATIONS.md) | Creating consumer applications and granting API roles |
+| [Audit](docs/AUDIT.md) | What is audited, the audit_event table and how to read it |
+| [CNP onboarding plan](docs/CNP-ONBOARDING-PLAN.md) | Onboarding the service onto CNP |
+
 ## What's inside
 
 The template is a working application with a minimal setup. It contains:
@@ -123,6 +133,17 @@ and keys it hands out are made up and do not work against the real gateway, and 
 says `ENTRA_BYPASS is on`. It is off by default and is never set in a chart. Without it, registering an
 application answers 503 locally until the onboarding secret is exported, and subscribing needs an
 Azure login with a role on the sandbox APIM instance.
+
+Consumer endpoints need a signed ID token whatever `ENTRA_BYPASS` says. Locally, use the Entra mock
+that web-api-marketplace runs (`yarn entra-mock` there) and point this service at it:
+
+```bash
+  ENTRA_TENANT_ID=00000000-0000-4000-8000-00000000c1a0 \
+  ADMIN_AUTH_AUDIENCE=local-web-api-marketplace \
+  ADMIN_AUTH_ISSUER=http://localhost:4600/00000000-0000-4000-8000-00000000c1a0 \
+  ADMIN_AUTH_JWK_SET_URI=http://localhost:4600/00000000-0000-4000-8000-00000000c1a0/jwks \
+  ENTRA_BYPASS=true ./gradlew bootRun
+```
 
 ### Running in Docker
 

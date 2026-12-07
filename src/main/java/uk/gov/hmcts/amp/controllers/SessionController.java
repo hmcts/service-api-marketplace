@@ -1,26 +1,30 @@
 package uk.gov.hmcts.amp.controllers;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import uk.gov.hmcts.amp.domain.SessionRequest;
-import uk.gov.hmcts.amp.domain.UserResponse;
+import uk.gov.hmcts.amp.audit.AuditAction;
+import uk.gov.hmcts.amp.audit.LogAudit;
+import uk.gov.hmcts.amp.mappers.ResponseMapper;
+import uk.gov.hmcts.amp.openapi.api.SessionApi;
+import uk.gov.hmcts.amp.openapi.model.User;
+import uk.gov.hmcts.amp.services.SignedInCaller;
 import uk.gov.hmcts.amp.services.UserService;
 
 /** The web app posts the claims of someone Entra has signed in; they are taken as given. */
 @Slf4j
 @RestController
 @RequiredArgsConstructor
-public class SessionController {
+public class SessionController implements SessionApi {
 
     private final UserService users;
+    private final ResponseMapper mapper;
+    private final SignedInCaller caller;
 
-    @PostMapping("/session")
-    public UserResponse startSession(@Valid @RequestBody final SessionRequest request) {
+    @Override
+    @LogAudit(action = AuditAction.USER_SIGNED_IN, target = "#result?.entraObjectId")
+    public User createSession() {
         log.info("Start a session for the user Entra has signed in");
-        return users.signIn(request);
+        return mapper.toUser(users.signIn(caller.profile()));
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -31,8 +32,9 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     private final Map<String, AppRegistration> registrations = new ConcurrentHashMap<>();
     private final Map<String, List<String>> roles = new ConcurrentHashMap<>();
 
-    public LocalEntraAppRegistrationService(final GraphServiceClient graph, final EntraProperties config) {
-        super(graph, config);
+    public LocalEntraAppRegistrationService(final GraphServiceClient graph, final EntraProperties config,
+                                            final DependencyMetrics metrics) {
+        super(graph, config, metrics);
     }
 
     @Override
@@ -65,6 +67,18 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     }
 
     @Override
+    public AppRegistration regenerateSecret(final String clientId, final String replacedKeyId) {
+        AppRegistration existing = registrations.get(clientId);
+        if (existing == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No application with client id " + clientId);
+        }
+        log.warn("ENTRA_BYPASS: made up a replacement secret for {}", clientId);
+        return AppRegistration.registered(existing.objectId(), clientId, "local~" + UUID.randomUUID(),
+            UUID.randomUUID().toString(), List.copyOf(roles.getOrDefault(clientId, List.of())),
+            OffsetDateTime.now(ZoneOffset.UTC).plusYears(SECRET_YEARS));
+    }
+
+    @Override
     public void delete(final String clientId) {
         registrations.remove(clientId);
         roles.remove(clientId);
@@ -72,9 +86,24 @@ public class LocalEntraAppRegistrationService extends EntraAppRegistrationServic
     }
 
     @Override
+    public void deleteRegistered(final AppRegistration registered) {
+        delete(registered.clientId());
+    }
+
+    @Override
     public void grantApiAccess(final String consumerClientId, final String resourceAppId,
                                final String roleValue) {
         roles.computeIfAbsent(consumerClientId, unknown -> new ArrayList<>()).add(roleValue);
         log.warn("ENTRA_BYPASS: granted {} on {} to {}", roleValue, resourceAppId, consumerClientId);
+    }
+
+    @Override
+    public void revokeApiAccess(final String consumerClientId, final String resourceAppId,
+                                final String roleValue) {
+        List<String> held = roles.get(consumerClientId);
+        if (held != null) {
+            held.remove(roleValue);
+        }
+        log.warn("ENTRA_BYPASS: revoked {} on {} from {}", roleValue, resourceAppId, consumerClientId);
     }
 }

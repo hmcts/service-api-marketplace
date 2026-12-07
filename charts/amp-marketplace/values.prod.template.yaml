@@ -2,9 +2,6 @@
 java:
   image: ${IMAGE_NAME}
   ingressHost: amp-marketplace.platform.hmcts.net
-  environment:
-    # Notify has no CC, so each address gets its own copy.
-    NOTIFY_REVIEW_INBOXES: DataAccessPanel@justice.gov.uk,Craig.Robb@justice.gov.uk,APIMarketplace@hmcts.net
   keyVaults:
     amp-marketplace:
       secrets:
@@ -26,7 +23,3 @@ java:
         #   alias: ENTRA_ONBOARDING_CLIENT_ID
         # - name: marketplace-ENTRA-ONBOARDING-CLIENT-SECRET
         #   alias: ENTRA_ONBOARDING_CLIENT_SECRET
-        # - name: marketplace-APIM-CLIENT-ID
-        #   alias: APIM_CLIENT_ID
-        # - name: marketplace-APIM-CLIENT-SECRET
-        #   alias: APIM_CLIENT_SECRET

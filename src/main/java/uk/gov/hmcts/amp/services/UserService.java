@@ -26,16 +26,14 @@ public class UserService {
     private static final Pattern OBJECT_ID =
         Pattern.compile("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$");
     private static final Pattern ROW_ID = Pattern.compile("^[0-9]{1,18}$");
+    private static final int MAX_EMAIL_LENGTH = 254;
 
     private final UserRepository userRepository;
     private final ClockService clockService;
 
     /** 404 rather than 401: the caller is signed in to Entra, it is this service that has no row for them. */
-    public UserEntity requireSignedIn(final String requestingUserId) {
-        if (requestingUserId == null || requestingUserId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing requestingUserId.");
-        }
-        return userRepository.findByEntraObjectId(requestingUserId.trim().toLowerCase(Locale.UK))
+    public UserEntity requireSignedIn(final String callerObjectId) {
+        return userRepository.findByEntraObjectId(callerObjectId.trim().toLowerCase(Locale.UK))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sign in again."));
     }
 
@@ -44,18 +42,17 @@ public class UserService {
         return String.format("amp-user%03d-", user.getId());
     }
 
-    public List<UserResponse> list(final String requestingUserId) {
-        requireSignedIn(requestingUserId);
+    public List<UserResponse> list() {
         return userRepository.findAll(Sort.by("id")).stream().map(UserResponse::from).toList();
     }
 
-    public UserResponse get(final String requestingUserId, final String userId) {
-        requireSignedIn(requestingUserId);
+    public UserResponse get(final String userId) {
         return UserResponse.from(find(userId));
     }
 
     public UserResponse signIn(final SessionRequest request) {
         final String oid = requireObjectId(request.objectId());
+        requireEmail(request.email());
         try {
             return upsert(oid, request);
         } catch (DataIntegrityViolationException first) {
@@ -116,6 +113,12 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a valid Entra object id.");
         }
         return entraObjectId.toLowerCase(Locale.UK);
+    }
+
+    private static void requireEmail(final String email) {
+        if (email == null || email.isBlank() || email.length() > MAX_EMAIL_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The token carries no usable email address.");
+        }
     }
 
     private static ResponseStatusException emailInUse() {

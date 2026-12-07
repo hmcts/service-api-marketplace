@@ -5,6 +5,7 @@ import com.azure.core.credential.TokenCredential;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.AppRegistration;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -42,6 +45,7 @@ class EntraAppRegistrationServiceTest {
     private static final String OBJECT_ID = "11111111-1111-1111-1111-111111111111";
     private static final String CLIENT_ID = "22222222-2222-2222-2222-222222222222";
     private static final String KEY_ID = "33333333-3333-3333-3333-333333333333";
+    private static final String OLD_KEY_ID = "77777777-7777-7777-7777-777777777777";
     private static final String API_SP_ID = "44444444-4444-4444-4444-444444444444";
     private static final String CONSUMER_SP_ID = "55555555-5555-5555-5555-555555555555";
     private static final String ROLE_ID = "66666666-6666-6666-6666-666666666666";
@@ -49,7 +53,14 @@ class EntraAppRegistrationServiceTest {
     private static final List<ApiGrant> SLC_GRANT = List.of(new ApiGrant("slc", API_CLIENT_ID, "app.read"));
     private static final String ASSIGNED_TO = "/servicePrincipals/" + API_SP_ID + "/appRoleAssignedTo";
     private static final int ATTEMPTS = 4;
+    // What Entra answers while an add on the same application is still settling. A 503 is no
+    // substitute: the SDK retries that itself, resending bytes it has already serialised.
+    private static final String CONCURRENT_REQUESTS = """
+        {"error":{"code":"Request_MultipleObjectsWithSameKeyValue",
+         "message":"Error due to concurrent requests being made to the tenant."}}""";
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final DependencyMetrics metrics = new DependencyMetrics(registry);
     private WireMockServer mockEntra;
     private EntraAppRegistrationService service;
 
@@ -64,7 +75,7 @@ class EntraAppRegistrationServiceTest {
         GraphServiceClient sdk = new GraphServiceClient(noRealCredential, "https://graph.microsoft.com/.default");
         sdk.getRequestAdapter().setBaseUrl(mockEntra.baseUrl());
 
-        service = new EntraAppRegistrationService(sdk, properties("a-secret"));
+        service = new EntraAppRegistrationService(sdk, properties("a-secret"), metrics);
     }
 
     @AfterEach
@@ -120,6 +131,91 @@ class EntraAppRegistrationServiceTest {
         mockEntra.verify(postRequestedFor(urlPathEqualTo(ASSIGNED_TO)).withRequestBody(equalToJson("""
             {"principalId":"%s","resourceId":"%s","appRoleId":"%s"}"""
             .formatted(CONSUMER_SP_ID, API_SP_ID, ROLE_ID), true, true)));
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
+    }
+
+    @Test
+    void granting_a_role_the_application_already_holds_should_count_as_granted() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
+            "Permission being assigned already exists on the object")));
+        stubAssignments("""
+            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
+            .formatted(ROLE_ID, API_SP_ID));
+
+        service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(1, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+    }
+
+    @Test
+    void refused_grant_the_application_does_not_hold_should_still_fail() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
+            "Not a valid reference update.")));
+        stubAssignments("{\"value\":[]}");
+
+        assertThatThrownBy(() -> service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    void revoking_a_role_should_delete_the_assignment_from_the_apis_service_principal() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        stubAssignments("""
+            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
+            .formatted(ROLE_ID, API_SP_ID));
+        mockEntra.stubFor(delete(urlPathEqualTo(ASSIGNED_TO + "/assign-1"))
+            .willReturn(aResponse().withStatus(204)));
+
+        service.revokeApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(deleteRequestedFor(urlPathEqualTo(ASSIGNED_TO + "/assign-1")));
+    }
+
+    @Test
+    void revoking_a_role_the_application_does_not_hold_should_delete_nothing() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        stubAssignments("{\"value\":[]}");
+
+        service.revokeApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(0, deleteRequestedFor(urlPathMatching(ASSIGNED_TO + "/.*")));
+    }
+
+    @Test
+    void revoking_a_role_held_on_another_api_should_leave_it_alone() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        // The same role value on a different resource: matching on the role id alone would take it.
+        stubAssignments("""
+            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
+            .formatted(ROLE_ID, CONSUMER_SP_ID));
+
+        service.revokeApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(0, deleteRequestedFor(urlPathMatching(ASSIGNED_TO + "/.*")));
+    }
+
+    @Test
+    void refused_removal_should_name_the_permission_that_is_missing() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        stubAssignments("""
+            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
+            .formatted(ROLE_ID, API_SP_ID));
+        mockEntra.stubFor(delete(urlPathEqualTo(ASSIGNED_TO + "/assign-1"))
+            .willReturn(aResponse().withStatus(403)));
+
+        assertThatThrownBy(() -> service.revokeApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR))
+            .hasMessageContaining("AppRoleAssignment.ReadWrite.All");
     }
 
     @Test
@@ -206,6 +302,71 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void regenerating_a_secret_should_add_the_new_one_before_removing_the_old() {
+        stubApplicationList();
+        stubAddPassword();
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        assertThat(regenerated.clientSecret()).isEqualTo("the-secret-shown-once");
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
+    }
+
+    @Test
+    void retrying_a_removal_should_send_the_key_id_on_every_attempt() {
+        stubApplicationList();
+        stubAddPassword();
+        String removePassword = "/applications/" + OBJECT_ID + "/removePassword";
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("busy once")
+            .whenScenarioStateIs(STARTED)
+            .willReturn(json(CONCURRENT_REQUESTS).withStatus(400)).willSetStateTo("retrying"));
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("busy once")
+            .whenScenarioStateIs("retrying")
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        // Entra refuses the removal while the add on the same application is still settling, so
+        // the retry is the attempt that has to carry the key id, not only the first one.
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(removePassword))
+            .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
+    }
+
+    @Test
+    void regenerating_a_secret_that_cannot_replace_the_old_one_should_take_the_new_one_away() {
+        stubApplicationList();
+        stubAddPassword();
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(OLD_KEY_ID)).willReturn(aResponse().withStatus(403)));
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(KEY_ID)).willReturn(aResponse().withStatus(204)));
+
+        assertThatThrownBy(() -> service.regenerateSecret(CLIENT_ID, OLD_KEY_ID))
+            .isInstanceOf(ResponseStatusException.class);
+
+        // The old secret is the one the consumer still holds, so the unused replacement goes.
+        mockEntra.verify(postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .withRequestBody(containing(KEY_ID)));
+    }
+
+    @Test
+    void regenerating_a_secret_for_an_unknown_client_id_should_not_add_one() {
+        mockEntra.stubFor(get(urlPathEqualTo("/applications")).willReturn(json("{\"value\":[]}")));
+
+        assertThatThrownBy(() -> service.regenerateSecret(CLIENT_ID, OLD_KEY_ID))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+
+        mockEntra.verify(0, postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
+    }
+
+    @Test
     void deleting_an_application_should_find_its_object_id_from_the_client_id() {
         stubApplicationList();
         mockEntra.stubFor(delete(urlPathMatching("/applications/.*")).willReturn(aResponse().withStatus(204)));
@@ -214,6 +375,29 @@ class EntraAppRegistrationServiceTest {
 
         // The caller names the client id; Graph needs the object id, which is looked up rather than asked for.
         mockEntra.verify(deleteRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID)));
+    }
+
+    @Test
+    void finding_an_application_should_ask_graph_for_that_client_id_rather_than_list_them_all() {
+        stubApplicationList();
+        mockEntra.stubFor(delete(urlPathMatching("/applications/.*")).willReturn(aResponse().withStatus(204)));
+
+        service.delete(CLIENT_ID);
+
+        mockEntra.verify(1, getRequestedFor(urlPathEqualTo("/applications")));
+        mockEntra.verify(getRequestedFor(urlPathEqualTo("/applications"))
+            .withQueryParam("$filter", equalTo("appId eq '" + CLIENT_ID + "'")));
+        assertThat(calls(DependencyMetrics.GRAPH, "find_application", "success")).isEqualTo(1);
+    }
+
+    @Test
+    void removing_a_just_registered_application_should_go_straight_to_its_object_id() {
+        mockEntra.stubFor(delete(urlPathEqualTo("/applications/" + OBJECT_ID)).willReturn(aResponse().withStatus(204)));
+
+        service.deleteRegistered(AppRegistration.registered(OBJECT_ID, CLIENT_ID, "secret", "key", List.of(), null));
+
+        mockEntra.verify(deleteRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID)));
+        mockEntra.verify(0, getRequestedFor(urlPathEqualTo("/applications")));
     }
 
     @Test
@@ -281,6 +465,8 @@ class EntraAppRegistrationServiceTest {
 
         // A registration whose secret was shown but whose access failed is worse than none.
         mockEntra.verify(deleteRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID)));
+        assertThat(calls("graph", "grant_role", "client_error")).isEqualTo(1);
+        assertThat(calls("graph", "delete_application", "success")).isEqualTo(1);
     }
 
     @Test
@@ -311,7 +497,7 @@ class EntraAppRegistrationServiceTest {
     @Test
     void an_unconfigured_credential_should_be_unavailable_rather_than_reaching_graph() {
         EntraAppRegistrationService unconfigured =
-            new EntraAppRegistrationService(null, properties("NOT_SET"));
+            new EntraAppRegistrationService(null, properties("NOT_SET"), metrics);
 
         assertThatThrownBy(unconfigured::list)
             .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -340,7 +526,8 @@ class EntraAppRegistrationServiceTest {
     }
 
     private void stubApplicationList() {
-        mockEntra.stubFor(get(urlPathEqualTo("/applications")).willReturn(json("""
+        mockEntra.stubFor(get(urlPathEqualTo("/applications"))
+            .withQueryParam("$filter", equalTo("appId eq '" + CLIENT_ID + "'")).willReturn(json("""
             {"value":[{"id":"%s","appId":"%s","displayName":"Team Alpha"}]}"""
             .formatted(OBJECT_ID, CLIENT_ID))));
     }
@@ -364,7 +551,17 @@ class EntraAppRegistrationServiceTest {
             .willReturn(json(body)));
     }
 
+    private ResponseDefinitionBuilder graphError(final int status, final String message) {
+        return aResponse().withStatus(status).withHeader("Content-Type", "application/json")
+            .withBody("{\"error\":{\"code\":\"Request_BadRequest\",\"message\":\"" + message + "\"}}");
+    }
+
     private ResponseDefinitionBuilder json(final String body) {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(body);
+    }
+
+    private double calls(final String system, final String operation, final String outcome) {
+        return registry.get(DependencyMetrics.CALLS).tag("system", system).tag("operation", operation)
+            .tag("outcome", outcome).timer().count();
     }
 }

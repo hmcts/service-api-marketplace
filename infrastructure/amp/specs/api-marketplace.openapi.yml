@@ -1,0 +1,2012 @@
+openapi: 3.0.3
+
+info:
+  title: API Marketplace
+  description: >-
+    Backend for the HMCTS API Marketplace. A signed-in person registers an
+    application and receives a Client ID, a Client Secret and one APIM
+    subscription key per API, which together get them through the gateway.
+
+    After /session, every call carries the ID token the web app signed the
+    person in with, as a bearer token. The backend verifies it and acts for
+    the person its oid claim names. It holds no session of its own.
+
+    The /admin paths also require the amp_admin app role, which is assigned
+    in Entra.
+
+    /apim/subscription-keys is where subscriptions are created, read and
+    revoked. A subscription belongs to whoever created it: the name carries
+    that person's prefix, amp-user001- say, and the instance is shared with
+    SPS, so listing shows only their own and naming someone else's reads as
+    though it is not there.
+  version: 1.0.0
+  contact:
+    email: no-reply@hmcts.com
+  license:
+    name: MIT
+    url: 'https://opensource.org/licenses/MIT'
+
+servers:
+  - description: Service root
+    url: /
+
+tags:
+  - name: root
+    description: Service root and health
+  - name: session
+    description: Recording the person Entra has signed in
+  - name: admin
+    description: Read-only views for the Marketplace Team. Admins only
+  - name: internal
+    description: Not part of the public API. Used only by the Marketplace Team
+  - name: applications
+    description: Entra application registrations and their APIM subscriptions
+  - name: production-requests
+    description: Requests for production credentials, reviewed offline
+  - name: catalogue
+    description: The API catalogue, keyed by short code
+  - name: subscription-keys
+    description: APIM subscriptions, created against an application and revoked
+
+paths:
+  /:
+    get:
+      summary: Service root
+      description: A static welcome message, used as a liveness sanity check.
+      operationId: getRoot
+      tags: [root]
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: Welcome to api-marketplace
+            application/json:
+              schema:
+                type: string
+                example: Welcome to api-marketplace
+
+  /api/health:
+    get:
+      summary: Health
+      description: The service is up. The database is reported by the actuator's /health.
+      operationId: getHealth
+      tags: [root]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /session:
+    post:
+      summary: Record the signed-in person
+      description: >-
+        Called once after Entra sign-in, with the ID token as a bearer token.
+        Upserts the user from the token's oid, email and name claims and
+        returns the row, including the long id and the userReference the Entra
+        and APIM names are built from. A request body is ignored.
+      operationId: createSession
+      tags: [session]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The user, created or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '403':
+          description: The account is not active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The email address is already used by another account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/users/lookup:
+    get:
+      summary: List everyone who has signed in
+      description: >-
+        Admins only. The support view: every user, whatever their status, with
+        their Entra object id and user reference, which the admin pages under
+        /admin/users leave out. A user is only ever created by signing
+        in. Carries no secret of any kind.
+      operationId: listUsers
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: Every user, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+
+  /admin/users/lookup/{userId}:
+    get:
+      summary: Read one user
+      description: >-
+        For support and debugging, so it takes either identifier: all digits
+        is the row id, anything else is an Entra object id. That is the one
+        you will be holding when a call has come back "Sign in again". Admins
+        only.
+      operationId: getUser
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: The row id or the Entra object id
+          schema:
+            type: string
+          example: 7c1d9f2e-4b58-4a31-9f0c-2e6d8a1b3c44
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+        '404':
+          description: No user with that row id or Entra object id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/users:
+    get:
+      summary: List the active users, for an admin
+      description: >-
+        Every user whose status is ACTIVE, newest first, with how many
+        applications each has made. Admins only.
+      operationId: listAdminUsers
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The active users, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+
+  /admin/users/{userId}:
+    get:
+      summary: Read one user, for an admin
+      description: >-
+        The user whatever their status, their applications (oldest first) and
+        their production credentials requests (newest first). Organisation is
+        the one given on their latest production credentials request. Admins
+        only.
+      operationId: getAdminUser
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: The user's row id
+          schema:
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+        '404':
+          description: No user with that row id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/applications:
+    get:
+      summary: List every application, for an admin
+      description: >-
+        Every application, newest first, with its owner, how many APIs it
+        subscribes to and whether production credentials have been requested
+        for it. Admins only.
+      operationId: listAdminApplications
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The applications, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminApplicationSummary'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+
+  /admin/applications/{applicationId}:
+    get:
+      summary: Read one application, for an admin
+      description: >-
+        The application, its owner, the APIs it subscribes to and its latest
+        production credentials request. Never the client secret or a
+        subscription key: only the owner can see those. Admins only.
+      operationId: getAdminApplication
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          description: The application's row id
+          schema:
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: The application
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminApplicationDetail'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+        '404':
+          description: No application with that row id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/production-requests:
+    get:
+      summary: List every production credentials request, for an admin
+      description: >-
+        Every production credentials request, oldest first, with its
+        application, organisation and status. Admins only.
+      operationId: listAdminProductionRequests
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The requests, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminProductionRequestSummary'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+
+  /admin/production-requests/{reference}:
+    get:
+      summary: Read one production credentials request, for an admin
+      description: >-
+        The request with who asked, its application and that application's
+        APIs, and every answer given. The APIs are the ones the application
+        subscribes to now. Admins only.
+      operationId: getAdminProductionRequest
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          description: The request's reference
+          schema:
+            type: string
+            pattern: '^AMP-[A-Z0-9]{8}$'
+          example: AMP-7K2MHQ4D
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProductionRequestDetail'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+        '404':
+          description: No request with that reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/audit-events:
+    get:
+      summary: Search the audit trail, for an admin
+      description: >-
+        Audit entries, newest first, one per audited action: who did it, what
+        to, whether it worked and the correlation id that ties it to the
+        request's logs. Filters combine with AND. The window runs from `from`
+        (default 30 days before `to`) to `to` (default now) and may be at most
+        366 days. Kept for 6 years. Each search is itself audited. Admins only.
+      operationId: searchAuditEvents
+      tags: [admin, internal]
+      security:
+        - adminToken: []
+      parameters:
+        - name: actor
+          in: query
+          required: false
+          description: Entra object id of the person who acted
+          schema:
+            type: string
+          example: aaaaaaaa-1111-2222-3333-444444444444
+        - name: target
+          in: query
+          required: false
+          description: >-
+            What was acted on: a client id, subscription name, request
+            reference, user id or Entra object id
+          schema:
+            type: string
+          example: amp-user001-case-viewer-slc
+        - name: action
+          in: query
+          required: false
+          description: One audited action
+          schema:
+            type: string
+          example: CONSUMER_SUBSCRIPTION_KEY_VALUE_READ
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [SUCCESS, FAILURE]
+        - name: from
+          in: query
+          required: false
+          description: Earliest time, inclusive
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-01T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: Latest time, exclusive
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-01T00:00:00Z'
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page number
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Entries per page
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: One page of entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoAdminToken'
+        '403':
+          $ref: '#/components/responses/NotAnAdmin'
+
+  /applications:
+    get:
+      summary: List the caller's applications
+      description: >-
+        Rows owned by the caller. Renders from stored data alone, with
+        no call to Entra or APIM. Never includes a client secret.
+      operationId: listApplications
+      tags: [applications]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The caller's applications, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/UnknownUser'
+
+    post:
+      summary: Register an application
+      description: >-
+        Creates the Entra registration, its service principal and a secret,
+        grants the role of each API asked for, then writes the row. A failed
+        step removes the registration again. APIM subscriptions are separate:
+        POST /apim/subscription-keys, one API per call.
+
+        This is the only response that carries clientSecret. Entra returns it
+        once and has no call that reads it back.
+      operationId: createApplication
+      tags: [applications]
+      security:
+        - callerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewApplication'
+      responses:
+        '201':
+          description: Created, with the secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/UnknownUser'
+        '409':
+          description: The caller already has an application with that name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
+  /applications/{clientId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      summary: Read one application
+      description: The caller's own only, from stored data alone.
+      operationId: getApplication
+      tags: [applications]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The application. Never a secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+    delete:
+      summary: Delete an application
+      description: >-
+        Removes the Entra registration, its service principal, the role
+        assignments, the APIM subscriptions and the rows. The credentials stop
+        working immediately.
+      operationId: deleteApplication
+      tags: [applications]
+      security:
+        - callerToken: []
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+
+  /applications/{clientId}/secret:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    post:
+      summary: Regenerate the client secret
+      description: >-
+        Adds a secret in Entra and removes the one it replaces, so the old
+        secret stops working straight away. The new secret is in this response
+        and nowhere else: Entra has no call that reads it back.
+
+        The new secret is added before the old one is removed, and if the
+        removal fails the new one is taken away again, so a failure leaves the
+        old secret working.
+
+        Nothing else moves. The client id, the APIM subscription keys and any
+        production request are untouched.
+      operationId: regenerateSecret
+      tags: [applications]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: Regenerated, with the new secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegeneratedSecret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
+  /applications/{clientId}/roles:
+    post:
+      summary: Grant one API role
+      description: >-
+        Assigns an app role on the marketplace API's service principal, so the
+        consumer's token starts carrying it. Nothing in APIM changes; its
+        validate-jwt policy already requires the role.
+
+        Tried once, and the failure returned. A principal that is not
+        assignable yet looks identical to one that never will be, so only the
+        caller can decide how long to wait. Entra can refuse for minutes after
+        the application is created.
+      operationId: grantRole
+      tags: [applications]
+      security:
+        - callerToken: []
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+      requestBody:
+        description: >-
+          One API per call. The role and the resource app it lives on are
+          resolved from the short code, so a caller never names either.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiAccess'
+      responses:
+        '204':
+          description: Granted
+        '400':
+          description: >-
+            shortCode is missing, no API has that short code, or it offers no
+            such role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: >-
+            No user for the caller's token, no such application for this
+            caller, or no service principal yet for that Client ID (retryable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: >-
+            Graph refused the assignment. The message names the missing
+            permission, AppRoleAssignment.ReadWrite.All. Not retryable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
+  /applications/{clientId}/roles/{api}:
+    delete:
+      summary: Revoke one API role
+      description: >-
+        Removes the app role assignment the grant made, so the consumer's next
+        token stops carrying it. A token already issued keeps the role until it
+        expires. Nothing in APIM changes; the subscription key is revoked
+        separately.
+
+        An application that does not hold the role is the state the caller
+        asked for, so this answers 204 either way.
+      operationId: revokeRole
+      tags: [applications]
+      security:
+        - callerToken: []
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: api
+          in: path
+          required: true
+          description: The API's short code
+          schema:
+            type: string
+            example: slc
+      responses:
+        '204':
+          description: Revoked, or the application did not hold it
+        '400':
+          description: >-
+            No API has that short code, or it offers no such role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: >-
+            No user for the caller's token, no such application for this
+            caller, or no service principal for that Client ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: >-
+            Graph refused the removal. The message names the missing
+            permission, AppRoleAssignment.ReadWrite.All. Not retryable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
+  /applications/{clientId}/keys/{api}:
+    get:
+      summary: Reveal one subscription key
+      description: >-
+        Reads the key from APIM on demand, which also records the read in an
+        access log. Only three characters are stored here, so this is the only
+        way to see a whole key after creation. Unlike the client secret, a
+        subscription key is always recoverable.
+
+        Not built yet: it answers 501. Until it is, POST /apim/subscription-keys
+        returns the key once and GET /apim/subscription-keys/{name}/values
+        reads it back.
+      operationId: getSubscriptionKey
+      tags: [applications]
+      security:
+        - callerToken: []
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: api
+          in: path
+          required: true
+          description: The API short code
+          schema:
+            type: string
+            example: slc
+      responses:
+        '200':
+          description: The subscription key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+        '501':
+          description: Specified, not built yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+
+  /production-requests:
+    get:
+      summary: List the caller's production credentials requests
+      description: Theirs only, newest first.
+      operationId: listProductionRequests
+      tags: [production-requests]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The caller's requests, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductionRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/UnknownUser'
+    post:
+      summary: Request production credentials for an application
+      description: >-
+        Records what was asked for. Nothing is issued here: client ids,
+        secrets, subscription keys and publisher ids are still created by hand
+        offline, and the Data Access Panel decides.
+
+        One request per application. A second is a duplicate ask rather than a
+        second thing being asked for, so it answers 409 and the caller is
+        expected to read the existing one instead.
+      operationId: createProductionRequest
+      tags: [production-requests]
+      security:
+        - callerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewProductionRequest'
+      responses:
+        '201':
+          description: Recorded, with the reference the caller quotes from here on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionRequest'
+        '400':
+          description: >-
+            A field is missing or does not meet its rule, the declaration was
+            not confirmed, or the client id is not an application of the
+            caller's. Deliberately 400 rather than 404 for an unknown and
+            someone else's alike, so the answer does not say whose an
+            application is
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/UnknownUser'
+        '409':
+          description: That application already has a production access request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: No unused reference could be minted. Retryable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /production-requests/{reference}:
+    parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+        example: AMP-ABCD2345
+    get:
+      summary: Read one request in full
+      description: >-
+        Everything that was asked for, for the page that shows one request.
+        The list returns only the reference, status and date.
+      operationId: getProductionRequest
+      tags: [production-requests]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The request, with everything that was asked for
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionRequestDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: >-
+            No request with that reference, or it belongs to someone else.
+            The lookup is keyed on the owner, so the two are indistinguishable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Delete one request
+      description: >-
+        Removes the request. The application it named is untouched: the
+        foreign key is on delete set null, so deleting either leaves the other
+        readable.
+      operationId: deleteProductionRequest
+      tags: [production-requests]
+      security:
+        - callerToken: []
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: >-
+            No request with that reference, or it belongs to someone else.
+            The lookup is keyed on the owner, so the two are indistinguishable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /catalogue:
+    get:
+      summary: The APIs this site publishes
+      description: >-
+        Keyed by short code: what an API is, who owns it, and what subscribing
+        to it needs.
+
+        Only listed APIs appear. Nothing of anyone's in it, so no token.
+      operationId: listCatalogue
+      tags: [catalogue]
+      responses:
+        '200':
+          description: Every listed API, by short code
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogueEntry'
+
+  /catalogue/{shortCode}:
+    parameters:
+      - name: shortCode
+        in: path
+        required: true
+        schema:
+          type: string
+        example: slc
+    get:
+      summary: One API in full
+      description: >-
+        Adds the description and the links the list leaves out, which are
+        needed only once a single API is asked for.
+      operationId: getCatalogueEntry
+      tags: [catalogue]
+      responses:
+        '200':
+          description: The API, with its description and links
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogueDetail'
+        '404':
+          description: No API with that short code, or it is not listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /apim/subscription-keys:
+    get:
+      summary: List your subscriptions
+      description: >-
+        Names, scopes and state. Never key values: Azure does not return them
+        from a list, and asking per subscription would be a call each. Only
+        the caller's own, matched on the amp-user001- prefix in the name.
+      operationId: listSubscriptionKeys
+      tags: [subscription-keys]
+      security:
+        - callerToken: []
+      responses:
+        '200':
+          description: The subscriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubscriptionKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/UnknownUser'
+        '500':
+          $ref: '#/components/responses/ApimRefused'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+    post:
+      summary: Subscribe an application to one API
+      description: >-
+        One API per call, so a UI looping over several can show progress and
+        report the ones that failed. The short code resolves to a product
+        through the catalogue, the subscription is named
+        amp-userNNN-<appname>-<shortCode>, and the row recording it against
+        the application is written here. The key is in this response and
+        nowhere else; reading it back is a call to APIM.
+
+        The name is derived rather than supplied, so it always carries the
+        caller's own prefix and is unique on an instance shared with SPS. A
+        second subscribe to the same API answers 409: Azure's own call is a
+        PUT and would silently re-point the existing subscription, reporting
+        it as created.
+      operationId: createSubscriptionKey
+      tags: [subscription-keys]
+      security:
+        - callerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewApiSubscription'
+      responses:
+        '201':
+          description: Subscribed, with the key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSubscription'
+        '400':
+          description: No API with that short code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          $ref: '#/components/responses/NotYours'
+        '409':
+          description: Already subscribed to that API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ApimRefused'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+
+  /apim/subscription-keys/{name}/values:
+    get:
+      summary: Read the key values for one subscription
+      description: >-
+        Separate from the list deliberately: reading a key is worth finding in
+        an access log, which it is not if every list quietly returns secrets.
+      operationId: getSubscriptionKeyValues
+      tags: [subscription-keys]
+      security:
+        - callerToken: []
+      parameters:
+        - $ref: '#/components/parameters/SubscriptionName'
+      responses:
+        '200':
+          description: The primary and secondary keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: >-
+            No subscription of that name, one belonging to someone else, or
+            the configured instance does not exist. The message names the
+            instance it searched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ApimRefused'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+
+  /apim/subscription-keys/{name}:
+    delete:
+      summary: Revoke a subscription
+      description: >-
+        Both keys stop working immediately, and the row recording the API
+        against the application goes with them. Deliberately not idempotent:
+        Azure answers a delete of something absent with success, which on a
+        shared instance leaves you unable to tell a key you revoked from one
+        that was never there.
+      operationId: deleteSubscriptionKey
+      tags: [subscription-keys]
+      security:
+        - callerToken: []
+      parameters:
+        - $ref: '#/components/parameters/SubscriptionName'
+      responses:
+        '204':
+          description: Revoked
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/NoCallerToken'
+        '404':
+          description: No subscription of that name, or it belongs to someone else
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ApimRefused'
+        '502':
+          $ref: '#/components/responses/UpstreamUnreachable'
+
+components:
+  securitySchemes:
+    callerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        The ID token the web app signed the caller in with. Verified for
+        signature, issuer, audience and expiry; its oid claim names the caller.
+    adminToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        The ID token the web app signed the caller in with. Verified for
+        signature, issuer and audience, and must carry the amp_admin app role.
+
+  parameters:
+    SubscriptionName:
+      name: name
+      in: path
+      required: true
+      description: APIM's own subscription name, as returned by create
+      schema:
+        type: string
+        example: amp-user001-case-viewer-slc
+
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      description: The Entra Client ID (appId), not the directory object id
+      schema:
+        type: string
+        example: 1bf041a2-a57a-4255-b90f-d218736cda1f
+
+  responses:
+    BadRequest:
+      description: A field is missing or does not meet its rule
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnknownUser:
+      description: No user for the caller's token. Sign in again
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NoCallerToken:
+      description: >-
+        No token, or one that fails verification: a bad signature, the wrong
+        issuer or audience, or expired. Sign in again
+    NoAdminToken:
+      description: >-
+        No token, or one that fails verification: a bad signature, the wrong
+        issuer or audience, or expired. Sign in again
+    NotAnAdmin:
+      description: The token is valid but does not carry the amp_admin app role
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotYours:
+      description: >-
+        No such application for this caller. Deliberately 404 rather than 403,
+        which would confirm it exists and belongs to somebody
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ApimRefused:
+      description: >-
+        API Management answered and refused. The service identity has no role
+        on the instance; not a client error and not retryable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UpstreamUnreachable:
+      description: Entra or API Management could not be reached. Retryable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotConfigured:
+      description: >-
+        The onboarding credential, or the resource app of an API asked for, is
+        not configured in this environment. Should never reach a real user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+
+    CatalogueEntry:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        shortCode:
+          type: string
+          description: The key. One API is read by this, not by the repo name
+          example: slc
+        title:
+          type: string
+          example: Scheduling and Listing Court Schedule
+        summary:
+          type: string
+          description: One line. The full text is description, on CatalogueDetail
+          example: Returns the court hearing schedule for a given case.
+        team:
+          type: string
+          description: Who owns the API. Absent where it is not known yet
+          example: api-marketplace
+        domain:
+          type: string
+          description: What the API is about. Published, not derived from its name
+          example: Scheduling and listing
+        platform:
+          type: string
+          description: Which platform publishes it
+          example: Common Platform
+        subscribable:
+          type: boolean
+          description: >-
+            Whether an application can subscribe to it. False for an API that
+            is listed but has no APIM product yet
+          example: true
+
+    CatalogueDetail:
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - $ref: '#/components/schemas/CatalogueEntry'
+        - type: object
+          properties:
+            catalogueName:
+              type: string
+              description: The repo, and what the published catalogue feed lists
+              example: api-cp-crime-schedulingandlisting-courtschedule
+            description:
+              type: string
+              description: The full text, which may run to several paragraphs
+              example: Returns the court hearing schedule for a given case, showing when and where hearings are listed.
+            docsUrl:
+              type: string
+              description: Published rather than derived, so docs can live anywhere
+              example: https://hmcts.github.io/api-cp-crime-schedulingandlisting-courtschedule/
+            repoUrl:
+              type: string
+              example: https://github.com/hmcts/api-cp-crime-schedulingandlisting-courtschedule
+            gatewayPath:
+              type: string
+              description: Where it answers, under the APIM gateway
+              example: amp/try/slc
+            portalUrl:
+              type: string
+              description: >-
+                The API's Try It Now page in the developer portal, where its
+                operations can be run with sandbox credentials. Absent where
+                no Try It Now API is configured for it
+              example: https://amp-portal.sandbox.api.hmcts.net/api-details#api=try-it-now-slc
+            resourceAppId:
+              type: string
+              description: >-
+                The Entra application whose roles this API defines, which is
+                what a consumer asks for a token on. Absent where the API has
+                no resource app in this environment
+              example: c4c8974c-2800-4fe6-964f-dcd4c0820507
+            role:
+              type: string
+              description: The role a grant assigns on that resource app
+              example: app.read
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        userReference:
+          type: string
+          description: Formatted from id. Appears in every Entra and APIM name
+          example: user001
+        entraObjectId:
+          type: string
+          example: 7c1d9f2e-4b58-4a31-9f0c-2e6d8a1b3c44
+        email:
+          type: string
+          format: email
+          example: ada.lovelace@hmcts.net
+        name:
+          type: string
+          example: Ada Lovelace
+        status:
+          type: string
+          example: ACTIVE
+        createdAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+        lastLoginAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+
+    AdminUser:
+      type: object
+      description: >-
+        One registered user as the admin list shows them. No identifiers
+        beyond the row id, and nothing secret.
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Ada Lovelace
+        email:
+          type: string
+          format: email
+          example: ada.lovelace@hmcts.net
+        createdAt:
+          type: string
+          format: local-date-time
+          description: When they joined. Date and time with no offset
+          example: '2026-10-29T10:15:30'
+        lastLoginAt:
+          type: string
+          format: local-date-time
+          nullable: true
+          description: When they last signed in. Date and time with no offset
+          example: '2026-11-02T10:15:30'
+        applicationCount:
+          type: integer
+          format: int64
+          example: 2
+
+    AdminUserDetail:
+      type: object
+      description: >-
+        One user as the admin user page shows them. No identifiers beyond the
+        row id, and nothing secret.
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Ada Lovelace
+        email:
+          type: string
+          format: email
+          example: ada.lovelace@hmcts.net
+        status:
+          type: string
+          example: ACTIVE
+        createdAt:
+          type: string
+          format: local-date-time
+          description: When they joined. Date and time with no offset
+          example: '2026-10-29T10:15:30'
+        lastLoginAt:
+          type: string
+          format: local-date-time
+          nullable: true
+          description: When they last signed in. Date and time with no offset
+          example: '2026-11-02T10:15:30'
+        organisation:
+          type: string
+          nullable: true
+          description: From their latest production credentials request, if they have made one
+          example: Example Legal Ltd
+        applications:
+          type: array
+          description: Oldest first
+          items:
+            $ref: '#/components/schemas/AdminApplication'
+        productionRequests:
+          type: array
+          description: Newest first
+          items:
+            $ref: '#/components/schemas/AdminProductionRequest'
+
+    AdminApplication:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Case Viewer
+        apiCount:
+          type: integer
+          format: int64
+          example: 1
+        createdAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-10-29T10:15:30'
+
+    AdminProductionRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: AMP-ABCD2345
+        applicationName:
+          type: string
+          example: Case Viewer
+        status:
+          type: string
+          example: SUBMITTED
+        submittedAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+
+    AdminApplicationOwner:
+      type: object
+      description: The user who made an application. No identifiers beyond the row id.
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Ada Lovelace
+        email:
+          type: string
+          format: email
+          example: ada.lovelace@hmcts.net
+
+    AdminApplicationSummary:
+      type: object
+      description: >-
+        One application as the admin list shows it. No identifiers beyond the
+        row id, and nothing secret.
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Case Viewer
+        owner:
+          $ref: '#/components/schemas/AdminApplicationOwner'
+        apiCount:
+          type: integer
+          format: int64
+          example: 1
+        createdAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-10-29T10:15:30'
+        productionRequested:
+          type: boolean
+          description: Whether production credentials have been requested for it
+          example: false
+
+    AdminApplicationDetail:
+      type: object
+      description: >-
+        One application as the admin application page shows it. The client id
+        is public; the client secret and subscription keys are never here.
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Case Viewer
+        clientId:
+          type: string
+          example: 4759fa10-17be-4ff0-bee6-b632864d0fc2
+        createdAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-10-29T10:15:30'
+        owner:
+          $ref: '#/components/schemas/AdminApplicationOwner'
+        apis:
+          type: array
+          description: The titles of the APIs it subscribes to, in the order it subscribed
+          items:
+            type: string
+            example: Scheduling and Listing Court Schedule
+        productionRequest:
+          nullable: true
+          description: The latest production credentials request for it, if there is one
+          allOf:
+            - $ref: '#/components/schemas/AdminProductionRequest'
+
+    AdminProductionRequestSummary:
+      type: object
+      description: One production credentials request as the admin list shows it.
+      properties:
+        reference:
+          type: string
+          example: AMP-7K2MHQ4D
+        applicationId:
+          type: integer
+          format: int64
+          nullable: true
+          description: The application's row id, if it still exists
+          example: 1
+        applicationName:
+          type: string
+          description: The application's name when the request was made
+          example: Custody listings feed
+        organisation:
+          type: string
+          example: Northshire Police, custody team
+        submittedAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-09-08T10:15:30'
+        status:
+          type: string
+          example: SUBMITTED
+
+    AdminProductionRequestDetail:
+      type: object
+      description: >-
+        One production credentials request as the admin request page shows
+        it. Answers given as codes (call volume, organisation type, data
+        recipients, data combined) are the codes the form submits.
+      properties:
+        reference:
+          type: string
+          example: AMP-7K2MHQ4D
+        status:
+          type: string
+          example: SUBMITTED
+        submittedAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-09-08T10:15:30'
+        requester:
+          $ref: '#/components/schemas/AdminApplicationOwner'
+        organisation:
+          type: string
+          example: Northshire Police, custody team
+        applicationId:
+          type: integer
+          format: int64
+          nullable: true
+          description: The application's row id, if it still exists
+          example: 1
+        applicationName:
+          type: string
+          example: Custody listings feed
+        apis:
+          type: array
+          description: The titles of the APIs the application subscribes to, in the order it subscribed
+          items:
+            type: string
+            example: Scheduling and Listing Court Schedule
+        goLiveDate:
+          type: string
+          format: date
+          example: '2026-12-01'
+        callVolume:
+          type: string
+          example: medium
+        dataRequest:
+          type: string
+          nullable: true
+          example: Daily hearing lists for the courts our custody suites serve.
+        proposedOutputs:
+          type: string
+          nullable: true
+          example: A morning production list for custody sergeants.
+        organisationType:
+          type: string
+          nullable: true
+          example: other-government
+        dataRecipients:
+          type: array
+          items:
+            type: string
+            example: own-team
+        dataRecipientsExplanation:
+          type: string
+          nullable: true
+        dataCombined:
+          type: string
+          nullable: true
+          example: 'no'
+        dataCombinedDescription:
+          type: string
+          nullable: true
+
+    AuditEvent:
+      type: object
+      description: >-
+        One audited action. Never holds key values, secrets, tokens, names or
+        emails.
+      required: [occurredAt, action, outcome]
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T10:15:30Z'
+        action:
+          type: string
+          example: CONSUMER_SUBSCRIPTION_KEY_VALUE_READ
+        outcome:
+          type: string
+          enum: [SUCCESS, FAILURE]
+        status:
+          type: integer
+          format: int32
+          nullable: true
+          description: The HTTP status the action ended with
+          example: 200
+        actorOid:
+          type: string
+          nullable: true
+          description: Entra object id of the person who acted
+          example: aaaaaaaa-1111-2222-3333-444444444444
+        target:
+          type: string
+          nullable: true
+          description: What was acted on
+          example: amp-user001-case-viewer-slc
+        endpoint:
+          type: string
+          nullable: true
+          description: Method and route template
+          example: GET /apim/subscription-keys/{name}/values
+        api:
+          type: string
+          nullable: true
+          description: API short code, where the action concerns one API
+          example: slc
+        correlationId:
+          type: string
+          nullable: true
+          description: The request's X-Correlation-Id
+          example: c0ffee12-0000-0000-0000-000000000001
+
+    AuditEventPage:
+      type: object
+      required: [events, page, size, hasMore]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        page:
+          type: integer
+          format: int32
+          example: 0
+        size:
+          type: integer
+          format: int32
+          example: 50
+        hasMore:
+          type: boolean
+          description: Whether the next page has entries
+          example: false
+
+    NewApplication:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: >-
+            Letters, digits and spaces only, 8 to 50 characters, starting and
+            ending on a letter or digit. Lower-cased with spaces turned to
+            hyphens, it becomes the stem of the Entra and APIM names, which
+            cannot be renamed afterwards.
+          pattern: '^[A-Za-z0-9][A-Za-z0-9 ]{6,48}[A-Za-z0-9]$'
+          example: Case Viewer
+        apis:
+          type: array
+          description: Short codes of the APIs whose roles are granted. Absent means none
+          items:
+            type: string
+          example: [slc]
+
+    Application:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        clientId:
+          type: string
+          example: 1bf041a2-a57a-4255-b90f-d218736cda1f
+        tenantId:
+          type: string
+          description: >-
+            The Entra tenant the application is registered in. With the Client
+            ID and Client Secret it gives the token endpoint,
+            https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token
+          example: d44f885c-4fac-47bf-afde-d7d861ec4d7b
+        name:
+          type: string
+          example: Case Viewer
+        appname:
+          type: string
+          example: case-viewer
+        secretHint:
+          type: string
+          description: The first three characters, shown as "Uc6****"
+          example: Uc6
+        secretExpiresAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+        createdAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+
+    CreatedApplication:
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - $ref: '#/components/schemas/Application'
+        - type: object
+          properties:
+            clientSecret:
+              type: string
+              description: >-
+                Shown once and never again. Entra has no call that reads it
+                back, so a lost secret means regenerating.
+              example: Uc6Q~shown-once-never-again
+
+    RegeneratedSecret:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        clientSecret:
+          type: string
+          description: >-
+            Shown once and never again. Entra has no call that reads it back,
+            so a lost secret means regenerating.
+          example: Uc6Q~shown-once-never-again
+        secretHint:
+          type: string
+          description: The first three characters, shown as "Uc6****"
+          example: Uc6
+        secretExpiresAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2028-11-26T10:15:30'
+
+    NewProductionRequest:
+      type: object
+      required: [clientId, organisation, goLiveDate, dataRequest]
+      properties:
+        clientId:
+          type: string
+          description: Which sandbox application is going live. Production covers the same APIs
+          example: 1bf041a2-a57a-4255-b90f-d218736cda1f
+        organisation:
+          type: string
+          maxLength: 255
+          example: Example Legal Ltd
+        goLiveDate:
+          type: string
+          format: date
+          example: '2027-03-27'
+        callVolume:
+          type: string
+          enum: [low, medium, high]
+        dataRequest:
+          type: string
+          maxLength: 2000
+          description: The data being asked for, how it will be used and why it is needed
+        proposedOutputs:
+          type: string
+          maxLength: 2000
+          description: >-
+            What comes out of using the data. Asked of requests made before
+            the form replaced it with the triage questions below
+        organisationType:
+          type: string
+          description: Which kind of organisation is asking, for triage
+          enum: [hmcts, moj, other-government, external]
+        dataRecipients:
+          type: array
+          description: >-
+            Who will have access to, or receive, the data. Several at once
+            is normal, and anything beyond the requester's own team is what
+            makes dataRecipientsExplanation necessary
+          items:
+            type: string
+            enum: [own-team, other-hmcts, wider-moj, other-government, supplier, external, public]
+        dataRecipientsExplanation:
+          type: string
+          maxLength: 2000
+          description: Required where a recipient other than own-team is chosen
+        dataCombined:
+          type: string
+          enum: ["no", "yes", "unsure"]
+          description: Whether the API data will be combined or linked with other data
+        dataCombinedDescription:
+          type: string
+          maxLength: 2000
+          description: Required where dataCombined is yes or unsure
+
+    ProductionRequest:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        reference:
+          type: string
+          description: Minted here, never supplied by the caller
+          example: AMP-7K2MQX4B
+        status:
+          type: string
+          example: SUBMITTED
+        submittedAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
+        clientId:
+          type: string
+          description: >-
+            The application the request is for. Absent where it has since
+            been deleted - the request outlives it
+          example: 2f3b8c1a-5d47-4e92-8b6f-1c0a7e49d3b2
+        applicationName:
+          type: string
+          description: Stored on the request, so it survives the application
+          example: Case Viewer
+
+    ProductionRequestDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProductionRequest'
+        - type: object
+          properties:
+            organisation:
+              type: string
+              example: Example Legal Ltd
+            goLiveDate:
+              type: string
+              format: date
+              example: '2027-03-27'
+            callVolume:
+              type: string
+              enum: [low, medium, high]
+            dataRequest:
+              type: string
+            proposedOutputs:
+              type: string
+            organisationType:
+              type: string
+              description: Which kind of organisation is asking, for triage
+              enum: [hmcts, moj, other-government, external]
+            dataRecipients:
+              type: array
+              description: >-
+                Who will have access to, or receive, the data. Several at once
+                is normal, and anything beyond the requester's own team is what
+                makes dataRecipientsExplanation necessary
+              items:
+                type: string
+                enum: [own-team, other-hmcts, wider-moj, other-government, supplier, external, public]
+            dataRecipientsExplanation:
+              type: string
+              maxLength: 2000
+              description: Required where a recipient other than own-team is chosen
+            dataCombined:
+              type: string
+              enum: ["no", "yes", "unsure"]
+              description: Whether the API data will be combined or linked with other data
+            dataCombinedDescription:
+              type: string
+              maxLength: 2000
+              description: Required where dataCombined is yes or unsure
+
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+
+    ApiAccess:
+      type: object
+      required: [shortCode]
+      properties:
+        shortCode:
+          type: string
+          example: slc
+
+    NewApiSubscription:
+      type: object
+      required: [clientId, shortCode]
+      properties:
+        clientId:
+          type: string
+          example: 2f3b8c1a-5d47-4e92-8b6f-1c0a7e49d3b2
+        shortCode:
+          type: string
+          example: slc
+
+    ApiKey:
+      type: object
+      properties:
+        shortCode:
+          type: string
+          example: slc
+        subscriptionKey:
+          type: string
+          example: c5212ea63015c827b1a0f713fdbf42d6
+
+    ApiSubscription:
+      type: object
+      properties:
+        shortCode:
+          type: string
+          example: slc
+        title:
+          type: string
+          example: Scheduling and Listing Court Schedule
+        productId:
+          type: string
+          example: cp-crime-schedulingandlisting
+        subscriptionName:
+          type: string
+          example: amp-user001-case-viewer-slc
+        subscriptionKey:
+          type: string
+          description: Returned here and nowhere else; read it back from APIM
+
+    SubscriptionKey:
+      type: object
+      x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      properties:
+        name:
+          type: string
+          description: APIM's subscription name, and the id for the other calls
+          example: amp-user001-case-viewer-slc
+        displayName:
+          type: string
+          example: Case Viewer
+        scope:
+          type: string
+          description: Azure's full resource path, ending /products/{productId}
+        productId:
+          type: string
+          description: >-
+            Lifted out of scope. Absent where the subscription covers the whole
+            service rather than one product
+          example: cp-crime-schedulingandlisting
+        state:
+          type: string
+          example: active
+        primaryKey:
+          type: string
+          description: Present only on the values call
+        secondaryKey:
+          type: string
+          description: For rotation without downtime
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        traceId:
+          type: string

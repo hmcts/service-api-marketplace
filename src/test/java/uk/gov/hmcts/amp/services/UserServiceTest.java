@@ -48,69 +48,38 @@ class UserServiceTest {
 
     @Test
     void listing_users_should_come_back_in_row_order() {
-        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(saved(1L, OID)));
         when(userRepository.findAll(Sort.by("id"))).thenReturn(List.of(saved(1L, OID), saved(2L, OTHER_OID)));
 
-        assertThat(userService.list(OID)).extracting(UserResponse::userReference)
+        assertThat(userService.list()).extracting(UserResponse::userReference)
             .containsExactly("user001", "user002");
     }
 
     @Test
-    void listing_users_should_need_a_caller_this_service_knows() {
-        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> userService.list(OID))
-            .isInstanceOfSatisfying(ResponseStatusException.class,
-                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-
-        verify(userRepository, never()).findAll(any(Sort.class));
-    }
-
-    @Test
     void numeric_user_id_should_be_read_as_the_row_id() {
-        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(saved(1L, OID)));
         when(userRepository.findById(2L)).thenReturn(Optional.of(saved(2L, OTHER_OID)));
 
-        assertThat(userService.get(OID, "2").userReference()).isEqualTo("user002");
+        assertThat(userService.get("2").userReference()).isEqualTo("user002");
     }
 
     @Test
     void anything_else_should_be_read_as_an_entra_object_id() {
-        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(saved(1L, OID)));
         when(userRepository.findByEntraObjectId(OTHER_OID)).thenReturn(Optional.of(saved(2L, OTHER_OID)));
 
-        assertThat(userService.get(OID, "  " + OTHER_OID.toUpperCase(java.util.Locale.UK) + "  ").id())
+        assertThat(userService.get("  " + OTHER_OID.toUpperCase(java.util.Locale.UK) + "  ").id())
             .isEqualTo(2L);
     }
 
     @Test
     void an_identifier_matching_nobody_should_be_not_found() {
-        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(saved(1L, OID)));
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.get(OID, "99"))
+        assertThatThrownBy(() -> userService.get("99"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
-    void missing_requesting_user_id_should_be_rejected_before_any_lookup() {
-        assertThatThrownBy(() -> userService.requireSignedIn(null))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("Missing requestingUserId");
-
-        verifyNoInteractions(userRepository);
-    }
-
-    @Test
-    void blank_requesting_user_id_should_be_rejected_before_any_lookup() {
-        assertThatThrownBy(() -> userService.requireSignedIn("   "))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("Missing requestingUserId");
-    }
-
-    @Test
-    void requesting_user_id_should_be_looked_up_trimmed_and_lowercased() {
+    void caller_should_be_looked_up_trimmed_and_lowercased() {
         UserEntity found = new UserEntity();
         when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(found));
 
@@ -119,7 +88,7 @@ class UserServiceTest {
     }
 
     @Test
-    void requesting_user_with_no_row_should_be_told_to_sign_in_again() {
+    void caller_with_no_row_should_be_told_to_sign_in_again() {
         when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userService.requireSignedIn(OID))

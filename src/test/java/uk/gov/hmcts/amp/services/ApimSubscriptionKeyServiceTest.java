@@ -9,6 +9,7 @@ import com.azure.resourcemanager.apimanagement.models.SubscriptionCreateParamete
 import com.azure.resourcemanager.apimanagement.models.SubscriptionKeysContract;
 import com.azure.resourcemanager.apimanagement.models.SubscriptionState;
 import com.azure.resourcemanager.apimanagement.models.Subscriptions;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -17,8 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.ApimProperties;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +45,8 @@ class ApimSubscriptionKeyServiceTest {
     private static final String ABSENT = "amp-user001-nobody";
     private static final String SOMEONE_ELSES = "amp-user002-team-beta";
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final DependencyMetrics metrics = new DependencyMetrics(registry);
     private Subscriptions subscriptions;
     private ApimSubscriptionKeyService service;
 
@@ -55,7 +60,8 @@ class ApimSubscriptionKeyServiceTest {
         UserService users = mock(UserService.class);
         lenient().when(users.requireSignedIn(OID)).thenReturn(caller);
         service = new ApimSubscriptionKeyService(apim, users,
-            new ApimProperties("a-tenant", "a-subscription", RESOURCE_GROUP, SERVICE_NAME));
+            new ApimProperties("a-tenant", "a-subscription", RESOURCE_GROUP, SERVICE_NAME,
+                "https://amp-portal.example", Map.of()), metrics);
     }
 
     @Test
@@ -93,17 +99,20 @@ class ApimSubscriptionKeyServiceTest {
             .thenReturn(created);
         givenSecretsFor(NAME);
 
-        SubscriptionKey result = service.create(OID, NAME, "hearing-results", "Team Alpha");
+        SubscriptionKey result = service.create(OID, NAME, "hearing-results");
 
         ArgumentCaptor<SubscriptionCreateParameters> sent =
             ArgumentCaptor.forClass(SubscriptionCreateParameters.class);
         verify(subscriptions).createOrUpdate(eq(RESOURCE_GROUP), eq(SERVICE_NAME), eq(NAME),
             sent.capture());
         assertThat(sent.getValue().scope()).isEqualTo("/products/hearing-results");
-        assertThat(sent.getValue().displayName()).isEqualTo("Team Alpha");
+        assertThat(sent.getValue().displayName()).isEqualTo(NAME);
         assertThat(sent.getValue().state()).isEqualTo(SubscriptionState.ACTIVE);
         assertThat(result.primaryKey()).isEqualTo("primary-key-value");
         assertThat(result.secondaryKey()).isEqualTo("secondary-key-value");
+        assertThat(calls("apim", "get_subscription", "not_found")).isEqualTo(1);
+        assertThat(calls("apim", "create_subscription", "success")).isEqualTo(1);
+        assertThat(calls("apim", "get_keys", "success")).isEqualTo(1);
     }
 
     @Test
@@ -111,11 +120,46 @@ class ApimSubscriptionKeyServiceTest {
         SubscriptionContract existing = contract(NAME, INSTANCE_SCOPE + "/products/hearing-results");
         when(subscriptions.get(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenReturn(existing);
 
-        assertThatThrownBy(() -> service.create(OID, NAME, "hearing-results", "Team Alpha"))
+        assertThatThrownBy(() -> service.create(OID, NAME, "hearing-results"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         // Azure's createOrUpdate is a PUT and would have upserted over the existing key.
         verify(subscriptions, never()).createOrUpdate(any(), any(), any(), any());
+    }
+
+    @Test
+    void finding_a_subscription_should_return_it_with_its_keys() {
+        SubscriptionContract existing = contract(NAME, INSTANCE_SCOPE + "/products/hearing-results");
+        when(subscriptions.get(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenReturn(existing);
+        givenSecretsFor(NAME);
+
+        assertThat(service.find(OID, NAME)).hasValueSatisfying(found -> {
+            assertThat(found.productId()).isEqualTo("hearing-results");
+            assertThat(found.primaryKey()).isEqualTo("primary-key-value");
+        });
+    }
+
+    @Test
+    void finding_a_subscription_azure_does_not_have_should_be_empty() {
+        givenAbsent(ABSENT);
+
+        assertThat(service.find(OID, ABSENT)).isEmpty();
+    }
+
+    @Test
+    void created_key_whose_values_cannot_be_read_should_be_removed_again() {
+        givenAbsent(NAME);
+        SubscriptionContract created = contract(NAME, INSTANCE_SCOPE + "/products/hearing-results");
+        when(subscriptions.createOrUpdate(eq(RESOURCE_GROUP), eq(SERVICE_NAME), eq(NAME), any()))
+            .thenReturn(created);
+        ManagementException azureFailed = azureStatus(500);
+        when(subscriptions.listSecrets(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenThrow(azureFailed);
+
+        assertThatThrownBy(() -> service.create(OID, NAME, "hearing-results"))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(subscriptions).delete(RESOURCE_GROUP, SERVICE_NAME, NAME, "*");
+        assertThat(calls("apim", "get_keys", "server_error")).isEqualTo(1);
     }
 
     @Test
@@ -184,6 +228,43 @@ class ApimSubscriptionKeyServiceTest {
             });
     }
 
+    @Test
+    void azure_rejecting_the_request_should_say_so_rather_than_suggest_trying_again() {
+        ManagementException rejected = new ManagementException("product not found on " + RESOURCE_GROUP, response(400));
+        when(subscriptions.listSecrets(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenThrow(rejected);
+
+        assertThatThrownBy(() -> service.keyValues(OID, NAME))
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                assertThat(e.getReason()).isEqualTo("API Management rejected the request.")
+                    .doesNotContain(RESOURCE_GROUP);
+            });
+    }
+
+    @Test
+    void azure_failing_on_its_side_should_still_suggest_trying_again() {
+        ManagementException failed = new ManagementException("busy", response(503));
+        when(subscriptions.listSecrets(RESOURCE_GROUP, SERVICE_NAME, NAME)).thenThrow(failed);
+
+        assertThatThrownBy(() -> service.keyValues(OID, NAME))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getReason()).isEqualTo("Could not reach API Management. Please try again."));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked") // mock() of the SDK's generic PagedIterable
+    void azure_failing_while_listing_should_be_a_bad_gateway_rather_than_an_unhandled_error() {
+        ManagementException failed = new ManagementException("quota exceeded on " + RESOURCE_GROUP, response(500));
+        PagedIterable<SubscriptionContract> page = mock(PagedIterable.class);
+        when(page.stream()).thenThrow(failed);
+        when(subscriptions.list(RESOURCE_GROUP, SERVICE_NAME)).thenReturn(page);
+
+        assertThatThrownBy(() -> service.list(OID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                assertThat(e.getReason()).doesNotContain(RESOURCE_GROUP).doesNotContain("quota");
+            });
+    }
 
     @Test
     void listing_should_leave_out_subscriptions_belonging_to_someone_else() {
@@ -195,7 +276,7 @@ class ApimSubscriptionKeyServiceTest {
 
     @Test
     void creating_a_name_outside_your_own_should_be_refused_before_azure() {
-        assertThatThrownBy(() -> service.create(OID, SOMEONE_ELSES, "hearing-results", "Team Beta"))
+        assertThatThrownBy(() -> service.create(OID, SOMEONE_ELSES, "hearing-results"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST))
             .hasMessageContaining("amp-user001-");
@@ -254,5 +335,10 @@ class ApimSubscriptionKeyServiceTest {
         HttpResponse response = mock(HttpResponse.class);
         when(response.getStatusCode()).thenReturn(statusCode);
         return response;
+    }
+
+    private double calls(final String system, final String operation, final String outcome) {
+        return registry.get(DependencyMetrics.CALLS).tag("system", system).tag("operation", operation)
+            .tag("outcome", outcome).timer().count();
     }
 }

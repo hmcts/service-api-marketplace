@@ -21,7 +21,7 @@ variable "tenant_id" {}
 variable "jenkins_AAD_objectId" {}
 
 variable "team_contact" {
-  default = "#api-marketplace-tech"
+  default = "#amp-ci-alerts"
 }
 
 variable "managed_identity_object_id" {
@@ -37,6 +37,10 @@ variable "aks_subscription_id" {}
 
 variable "pgsql_sku" {
   default = "GP_Standard_D2s_v3"
+}
+
+variable "pgsql_version" {
+  default = "16"
 }
 
 variable "pgsql_subnet_suffix" {
@@ -68,4 +72,35 @@ variable "apim_resource_group" {
 
 variable "apim_service_name" {
   default = ""
+}
+
+# Whichever amp repo applies first in an environment creates the product-wide identity; the rest
+# read it. sandbox, aat and demo were created by amp-try-it-now, so this stays false there. The
+# module creates it when true, and attaches its own access policy with count rather than the
+# for_each that cannot take a principal id created in the same apply.
+variable "create_managed_identity" {
+  default = false
+}
+
+variable "log_analytics_retention_days" {
+  default = 30
+}
+
+variable "log_analytics_daily_quota_gb" {
+  default = 1
+}
+
+variable "service_alerts_enabled" {
+  description = "Whether the service alerts post to the team Slack channel"
+  default     = false
+}
+
+variable "no_telemetry_alert_enabled" {
+  description = "Whether to alert when the web or the service sends no telemetry; only where both already send it"
+  default     = false
+}
+
+variable "alert_limit_reached" {
+  description = "Create the App Insights daily cap alert as a log search alert, where the subscription has used its 100 activity log alerts"
+  default     = false
 }

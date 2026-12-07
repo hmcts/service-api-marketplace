@@ -23,10 +23,11 @@ import uk.gov.hmcts.amp.repository.MarketplaceApiRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Applications belong to the person who registered them. Everything here resolves
- * requestingUserId to a user first, and nothing crosses between users.
+ * the caller to a user first, and nothing crosses between users.
  */
 @Slf4j
 @Service
@@ -44,23 +45,23 @@ public class ApplicationService {
     private final ClockService clockService;
     private final EntraProperties entra;
 
-    public List<ApplicationResponse> list(final String requestingUserId) {
-        final UserEntity user = users.requireSignedIn(requestingUserId);
+    public List<ApplicationResponse> list(final String callerObjectId) {
+        final UserEntity user = users.requireSignedIn(callerObjectId);
         return applications.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
             .map(this::response)
             .toList();
     }
 
-    public ApplicationResponse get(final String requestingUserId, final String clientId) {
-        return response(requireOwned(users.requireSignedIn(requestingUserId), clientId));
+    public ApplicationResponse get(final String callerObjectId, final String clientId) {
+        return response(requireOwned(users.requireSignedIn(callerObjectId), clientId));
     }
 
     /**
      * Entra first, then the row. If the row cannot be written the registration is taken away again,
      * because an application nobody owns is one nobody can find or delete.
      */
-    public ApplicationResponse create(final String requestingUserId, final ApplicationRequest request) {
-        final UserEntity user = users.requireSignedIn(requestingUserId);
+    public ApplicationResponse create(final String callerObjectId, final ApplicationRequest request) {
+        final UserEntity user = users.requireSignedIn(callerObjectId);
         final String appname = request.appname();
         if (applications.existsByUserIdAndAppname(user.getId(), appname)) {
             throw new ResponseStatusException(
@@ -80,26 +81,49 @@ public class ApplicationService {
         }
     }
 
-    public ApiSubscriptionResponse subscribe(final String requestingUserId, final String clientId,
+    public ApiSubscriptionResponse subscribe(final String callerObjectId, final String clientId,
                                              final String shortCode) {
-        final UserEntity user = users.requireSignedIn(requestingUserId);
+        final UserEntity user = users.requireSignedIn(callerObjectId);
         final ApplicationEntity application = requireOwned(user, clientId);
         final MarketplaceApiEntity api = requireKnownApi(shortCode);
         requireNotAlreadySubscribed(application, api);
 
         final String name = UserService.namePrefix(user) + application.getAppname()
             + "-" + api.getShortCode();
-        final SubscriptionKey created = subscriptionKeys.create(
-            requestingUserId, name,
-            api.getProductId(), application.getName()
-        );
+        // The name is fixed per user, application and API: one already there was left by a failed attempt.
+        final Optional<SubscriptionKey> unrecorded = subscriptionKeys.find(callerObjectId, name)
+            .filter(existing -> api.getProductId().equals(existing.productId()));
+        unrecorded.ifPresent(existing -> log.warn("Recording APIM subscription {}, which had no row", name));
+        final SubscriptionKey subscription = unrecorded
+            .orElseGet(() -> subscriptionKeys.create(callerObjectId, name, api.getProductId()));
 
-        record(application, api, name, created.primaryKey());
+        try {
+            record(application, api, name, subscription.primaryKey());
+        } catch (final RuntimeException couldNotRecord) {
+            if (applicationApis.findBySubscriptionName(name).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    application.getName() + " is already subscribed to " + api.getShortCode() + ".");
+            }
+            if (unrecorded.isEmpty()) {
+                removeUnrecorded(callerObjectId, name, couldNotRecord);
+            }
+            throw couldNotRecord;
+        }
         log.info("Subscribed application {} to {} as {}", clientId, api.getShortCode(), name);
         return new ApiSubscriptionResponse(
             api.getShortCode(), api.getTitle(), api.getProductId(),
-            name, created.primaryKey()
+            name, subscription.primaryKey()
         );
+    }
+
+    private void removeUnrecorded(final String callerObjectId, final String name, final RuntimeException cause) {
+        try {
+            subscriptionKeys.delete(callerObjectId, name);
+            log.warn("Could not record APIM subscription {}; removed it", name);
+        } catch (final RuntimeException cleanupFailed) {
+            cause.addSuppressed(cleanupFailed);
+            log.error("Could not record APIM subscription {} and could not remove it either", name, cleanupFailed);
+        }
     }
 
     /**
@@ -123,16 +147,42 @@ public class ApplicationService {
             .ifPresent(applicationApis::delete);
     }
 
-    public void grantAccess(final String requestingUserId, final String clientId,
+    public void grantAccess(final String callerObjectId, final String clientId,
                             final String shortCode) {
-        requireOwned(users.requireSignedIn(requestingUserId), clientId);
+        requireOwned(users.requireSignedIn(callerObjectId), clientId);
         final ApiGrant grant = grantFor(shortCode);
         registrations.grantApiAccess(clientId, grant.resourceAppId(), grant.role());
     }
 
-    public void delete(final String requestingUserId, final String clientId) {
-        final ApplicationEntity application = requireOwned(users.requireSignedIn(requestingUserId), clientId);
-        revokeKeys(requestingUserId, application);
+    public void revokeAccess(final String callerObjectId, final String clientId,
+                             final String shortCode) {
+        requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        final ApiGrant grant = grantFor(shortCode);
+        registrations.revokeApiAccess(clientId, grant.resourceAppId(), grant.role());
+    }
+
+    /**
+     * Entra is asked first and the row follows. If the row cannot be written the caller still has a
+     * working secret, so the response is the one that matters and the stale hint is corrected on the
+     * next read.
+     */
+    public ApplicationResponse regenerateSecret(final String callerObjectId, final String clientId) {
+        final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        final AppRegistration regenerated =
+            registrations.regenerateSecret(clientId, application.getSecretKeyId());
+        final LocalDateTime now = clockService.nowOffsetUTC().toLocalDateTime();
+
+        application.setSecretHint(hint(regenerated.clientSecret()));
+        application.setSecretKeyId(regenerated.keyId());
+        application.setSecretExpiresAt(expiry(regenerated, now));
+        final ApplicationEntity saved = applications.saveAndFlush(application);
+        log.info("Regenerated the secret for application {} of userId {}", clientId, saved.getUser().getId());
+        return response(saved).withSecret(regenerated.clientSecret());
+    }
+
+    public void delete(final String callerObjectId, final String clientId) {
+        final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        revokeKeys(callerObjectId, application);
         forgetInEntra(clientId);
         applications.delete(application);
         log.info("Deleted application {} for userId {}", clientId, application.getUser().getId());
@@ -142,10 +192,10 @@ public class ApplicationService {
      * A subscription key outlives the application it was issued for: the row goes with the
      * application but APIM holds the key, and it keeps opening the gateway.
      */
-    private void revokeKeys(final String requestingUserId, final ApplicationEntity application) {
+    private void revokeKeys(final String callerObjectId, final ApplicationEntity application) {
         applicationApis.findByApplicationId(application.getId()).forEach(subscribed -> {
             try {
-                subscriptionKeys.delete(requestingUserId, subscribed.getSubscriptionName());
+                subscriptionKeys.delete(callerObjectId, subscribed.getSubscriptionName());
             } catch (final ResponseStatusException refused) {
                 if (refused.getStatusCode() != HttpStatus.NOT_FOUND) {
                     throw refused;
@@ -187,7 +237,7 @@ public class ApplicationService {
 
     private void removeOrphan(final AppRegistration registered, final RuntimeException cause) {
         try {
-            registrations.delete(registered.clientId());
+            registrations.deleteRegistered(registered);
             log.warn("Could not record application {}; removed it from Entra", registered.clientId());
         } catch (final RuntimeException cleanupFailed) {
             cause.addSuppressed(cleanupFailed);

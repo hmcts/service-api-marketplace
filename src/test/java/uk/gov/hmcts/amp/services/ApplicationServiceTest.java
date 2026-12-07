@@ -13,15 +13,20 @@ import uk.gov.hmcts.amp.config.EntraProperties;
 import uk.gov.hmcts.amp.domain.AppRegistration;
 import uk.gov.hmcts.amp.domain.ApiGrant;
 import uk.gov.hmcts.amp.domain.ApplicationRequest;
+import uk.gov.hmcts.amp.domain.ApplicationResponse;
+import uk.gov.hmcts.amp.domain.SubscriptionKey;
+import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
 import uk.gov.hmcts.amp.entity.ApplicationEntity;
 import uk.gov.hmcts.amp.entity.MarketplaceApiEntity;
 import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.MarketplaceApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,8 +47,10 @@ class ApplicationServiceTest {
     private static final String OID = "aaaaaaaa-1111-2222-3333-444444444444";
     private static final String CLIENT_ID = "22222222-2222-2222-2222-222222222222";
     private static final Instant NOW = Instant.parse("2026-10-15T12:00:00Z");
+    private static final OffsetDateTime NOW_UTC = NOW.atOffset(ZoneOffset.UTC);
     private static final String TENANT_ID = "d44f885c-4fac-47bf-afde-d7d861ec4d7b";
     private static final String RESOURCE_APP_ID = "99999999-9999-9999-9999-999999999999";
+    private static final String SUBSCRIPTION = "amp-user001-case-viewer-slc";
 
     @Mock
     private ApplicationRepository applications;
@@ -58,6 +66,12 @@ class ApplicationServiceTest {
 
     @Mock
     private ClockService clockService;
+
+    @Mock
+    private ApplicationApiRepository applicationApis;
+
+    @Mock
+    private ApimSubscriptionKeyService subscriptionKeys;
 
     @Spy
     private EntraProperties entra = new EntraProperties(TENANT_ID, "an-onboarding-app", "a-secret",
@@ -105,6 +119,76 @@ class ApplicationServiceTest {
     }
 
     @Test
+    void regenerating_a_secret_should_return_it_once_and_record_the_new_hint_and_expiry() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretHint("old");
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(clockService.nowOffsetUTC()).thenReturn(NOW_UTC);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0"))
+            .thenReturn(registered("Uc6Q~brand-new", OffsetDateTime.parse("2028-11-26T10:15:30Z")));
+        when(applications.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
+
+        ApplicationResponse response = service.regenerateSecret(OID, CLIENT_ID);
+
+        assertThat(response.clientSecret()).isEqualTo("Uc6Q~brand-new");
+        assertThat(response.secretHint()).isEqualTo("Uc6");
+        assertThat(response.secretExpiresAt()).isEqualTo(LocalDateTime.parse("2028-11-26T10:15:30"));
+        assertThat(application.getSecretKeyId()).isEqualTo("key-1");
+    }
+
+    @Test
+    void regenerating_a_secret_should_leave_the_client_id_alone() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(clockService.nowOffsetUTC()).thenReturn(NOW_UTC);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0")).thenReturn(registered("Uc6Q~brand-new", null));
+        when(applications.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
+
+        assertThat(service.regenerateSecret(OID, CLIENT_ID).clientId()).isEqualTo(CLIENT_ID);
+        assertThat(application.getClientId()).isEqualTo(CLIENT_ID);
+    }
+
+    @Test
+    void regenerating_a_secret_on_someone_elses_application_should_not_reach_entra() {
+        UserEntity caller = signedIn();
+        UserEntity owner = new UserEntity();
+        owner.setId(2L);
+        when(users.requireSignedIn(OID)).thenReturn(caller);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(owner)));
+
+        assertThatThrownBy(() -> service.regenerateSecret(OID, CLIENT_ID))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+
+        verify(registrations, never()).regenerateSecret(any(), any());
+    }
+
+    @Test
+    void secret_entra_refuses_to_replace_should_leave_the_row_as_it_was() {
+        UserEntity user = signedIn();
+        ApplicationEntity application = owned(user);
+        application.setSecretHint("old");
+        application.setSecretKeyId("key-0");
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(application));
+        when(registrations.regenerateSecret(CLIENT_ID, "key-0"))
+            .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Entra said no."));
+
+        assertThatThrownBy(() -> service.regenerateSecret(OID, CLIENT_ID))
+            .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(application.getSecretHint()).isEqualTo("old");
+        assertThat(application.getSecretKeyId()).isEqualTo("key-0");
+        verify(applications, never()).saveAndFlush(any());
+    }
+
+    @Test
     void granting_access_should_resolve_the_resource_app_and_role_from_the_short_code() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
@@ -115,6 +199,33 @@ class ApplicationServiceTest {
 
         // The caller names the API; the audience and the role are ours to decide.
         verify(registrations).grantApiAccess(CLIENT_ID, RESOURCE_APP_ID, "app.read");
+    }
+
+    @Test
+    void revoking_access_should_resolve_the_resource_app_and_role_from_the_short_code() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
+
+        service.revokeAccess(OID, CLIENT_ID, "slc");
+
+        verify(registrations).revokeApiAccess(CLIENT_ID, RESOURCE_APP_ID, "app.read");
+    }
+
+    @Test
+    void revoking_a_role_on_someone_elses_application_should_not_reach_entra() {
+        UserEntity caller = signedIn();
+        UserEntity owner = new UserEntity();
+        owner.setId(2L);
+        when(users.requireSignedIn(OID)).thenReturn(caller);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(owner)));
+
+        assertThatThrownBy(() -> service.revokeAccess(OID, CLIENT_ID, "slc"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("No application with client id");
+
+        verify(registrations, never()).revokeApiAccess(any(), any(), any());
     }
 
     @Test
@@ -148,23 +259,25 @@ class ApplicationServiceTest {
 
     @Test
     void registration_that_cannot_be_recorded_should_be_taken_back_out_of_entra() {
-        givenCreateReaches(registered("the-secret", null));
+        AppRegistration registration = registered("the-secret", null);
+        givenCreateReaches(registration);
         RuntimeException couldNotSave = new IllegalStateException("duplicate key");
         when(applications.saveAndFlush(any())).thenThrow(couldNotSave);
 
         assertThatThrownBy(() -> service.create(OID, new ApplicationRequest("Case Viewer", List.of())))
             .isSameAs(couldNotSave);
 
-        verify(registrations).delete(CLIENT_ID);
+        verify(registrations).deleteRegistered(registration);
     }
 
     @Test
     void failed_rollback_should_be_suppressed_so_the_original_failure_still_surfaces() {
-        givenCreateReaches(registered("the-secret", null));
+        AppRegistration registration = registered("the-secret", null);
+        givenCreateReaches(registration);
         RuntimeException couldNotSave = new IllegalStateException("duplicate key");
         RuntimeException couldNotDelete = new IllegalStateException("entra unreachable");
         when(applications.saveAndFlush(any())).thenThrow(couldNotSave);
-        doThrow(couldNotDelete).when(registrations).delete(CLIENT_ID);
+        doThrow(couldNotDelete).when(registrations).deleteRegistered(registration);
 
         assertThatThrownBy(() -> service.create(OID, new ApplicationRequest("Case Viewer", List.of())))
             .isSameAs(couldNotSave)
@@ -221,6 +334,100 @@ class ApplicationServiceTest {
         entity.setShortCode(shortCode);
         entity.setRole(role);
         return entity;
+    }
+
+    @Test
+    void subscribing_should_record_the_new_subscription_and_return_its_key() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.empty());
+        when(subscriptionKeys.create(OID, SUBSCRIPTION, "slc-product")).thenReturn(issued());
+
+        assertThat(service.subscribe(OID, CLIENT_ID, "slc").subscriptionKey()).isEqualTo("primary-key");
+
+        verify(applicationApis).saveAndFlush(any());
+    }
+
+    @Test
+    void subscription_that_cannot_be_recorded_should_be_removed_from_apim() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.empty());
+        when(subscriptionKeys.create(OID, SUBSCRIPTION, "slc-product")).thenReturn(issued());
+        RuntimeException couldNotSave = new IllegalStateException("database unavailable");
+        when(applicationApis.saveAndFlush(any())).thenThrow(couldNotSave);
+
+        assertThatThrownBy(() -> service.subscribe(OID, CLIENT_ID, "slc")).isSameAs(couldNotSave);
+
+        verify(subscriptionKeys).delete(OID, SUBSCRIPTION);
+    }
+
+    @Test
+    void failed_removal_from_apim_should_be_suppressed_so_the_original_failure_still_surfaces() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.empty());
+        when(subscriptionKeys.create(OID, SUBSCRIPTION, "slc-product")).thenReturn(issued());
+        RuntimeException couldNotSave = new IllegalStateException("database unavailable");
+        RuntimeException couldNotDelete = new IllegalStateException("apim unreachable");
+        when(applicationApis.saveAndFlush(any())).thenThrow(couldNotSave);
+        doThrow(couldNotDelete).when(subscriptionKeys).delete(OID, SUBSCRIPTION);
+
+        assertThatThrownBy(() -> service.subscribe(OID, CLIENT_ID, "slc"))
+            .isSameAs(couldNotSave)
+            .hasSuppressedException(couldNotDelete);
+    }
+
+    @Test
+    void subscription_left_in_apim_without_a_row_should_be_recorded_rather_than_refused() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.of(issued()));
+
+        assertThat(service.subscribe(OID, CLIENT_ID, "slc").subscriptionKey()).isEqualTo("primary-key");
+
+        verify(subscriptionKeys, never()).create(any(), any(), any());
+        verify(applicationApis).saveAndFlush(any());
+    }
+
+    @Test
+    void subscription_in_apim_for_another_product_should_not_be_taken_over() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.of(
+            new SubscriptionKey(SUBSCRIPTION, SUBSCRIPTION, null, "another-product", "active", "other", null)));
+        when(subscriptionKeys.create(OID, SUBSCRIPTION, "slc-product"))
+            .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "already exists"));
+
+        assertThatThrownBy(() -> service.subscribe(OID, CLIENT_ID, "slc"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(applicationApis, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void subscribing_twice_at_once_should_conflict_without_removing_the_key_the_other_recorded() {
+        givenSubscribeReaches();
+        when(subscriptionKeys.find(OID, SUBSCRIPTION)).thenReturn(Optional.empty());
+        when(subscriptionKeys.create(OID, SUBSCRIPTION, "slc-product")).thenReturn(issued());
+        when(applicationApis.saveAndFlush(any())).thenThrow(new IllegalStateException("duplicate key"));
+        when(applicationApis.findBySubscriptionName(SUBSCRIPTION)).thenReturn(Optional.of(new ApplicationApiEntity()));
+
+        assertThatThrownBy(() -> service.subscribe(OID, CLIENT_ID, "slc"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(subscriptionKeys, never()).delete(any(), any());
+    }
+
+    private void givenSubscribeReaches() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        MarketplaceApiEntity slc = new MarketplaceApiEntity();
+        slc.setShortCode("slc");
+        slc.setProductId("slc-product");
+        slc.setTitle("Court schedule");
+        when(apis.findById("slc")).thenReturn(Optional.of(slc));
+        lenient().when(clockService.now()).thenReturn(NOW);
+    }
+
+    private static SubscriptionKey issued() {
+        return new SubscriptionKey(SUBSCRIPTION, SUBSCRIPTION, null, "slc-product", "active", "primary-key", "second");
     }
 
     private UserEntity signedIn() {

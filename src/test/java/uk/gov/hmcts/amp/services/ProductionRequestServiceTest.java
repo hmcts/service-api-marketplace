@@ -45,6 +45,7 @@ class ProductionRequestServiceTest {
     private static final String CLIENT_ID = "22222222-2222-2222-2222-222222222222";
     private static final List<String> REVIEWERS =
         List.of("panel@justice.gov.uk", "owner@justice.gov.uk", "team@hmcts.net");
+    private static final List<String> AMP_TEAM = List.of("APIMarketplace@hmcts.net");
 
     @Mock
     private ProductionRequestRepository requests;
@@ -95,12 +96,12 @@ class ProductionRequestServiceTest {
     void reading_a_request_should_return_what_was_asked_for() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-ABCD2345"))
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-ABCD2345"))
             .thenReturn(Optional.of(stored(user)));
 
-        ProductionAccessDetail detail = service.get(OID, "PCR-ABCD2345");
+        ProductionAccessDetail detail = service.get(OID, "AMP-ABCD2345");
 
-        assertThat(detail.reference()).isEqualTo("PCR-ABCD2345");
+        assertThat(detail.reference()).isEqualTo("AMP-ABCD2345");
         assertThat(detail.organisation()).isEqualTo("Example Legal Ltd");
         assertThat(detail.dataRequest()).isEqualTo("Hearing outcomes for listed cases.");
         assertThat(detail.proposedOutputs()).isEqualTo("A weekly outcomes report.");
@@ -114,9 +115,9 @@ class ProductionRequestServiceTest {
         when(users.requireSignedIn(OID)).thenReturn(user);
         // The lookup is keyed on the owner too, so someone else's reference simply is not there
         // and the caller cannot tell it apart from one that never existed.
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-SOMEONE1")).thenReturn(Optional.empty());
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-SOMEONE1")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.get(OID, "PCR-SOMEONE1"))
+        assertThatThrownBy(() -> service.get(OID, "AMP-SOMEONE1"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
@@ -127,9 +128,9 @@ class ProductionRequestServiceTest {
         ProductionRequestEntity request = stored(user);
         request.setApplication(null);
         when(users.requireSignedIn(OID)).thenReturn(user);
-        when(requests.findByUserIdAndReference(user.getId(), "PCR-ABCD2345")).thenReturn(Optional.of(request));
+        when(requests.findByUserIdAndReference(user.getId(), "AMP-ABCD2345")).thenReturn(Optional.of(request));
 
-        ProductionAccessDetail detail = service.get(OID, "PCR-ABCD2345");
+        ProductionAccessDetail detail = service.get(OID, "AMP-ABCD2345");
 
         assertThat(detail.clientId()).isNull();
         assertThat(detail.applicationName()).isEqualTo("Case Viewer");
@@ -146,7 +147,7 @@ class ProductionRequestServiceTest {
 
         service.create(OID, form());
 
-        verify(notifyMapper).toRequesterEmail(any(), any(),
+        verify(notifyMapper).toConsumerEmail(any(), any(),
             eq(List.of("Refdata Court Hearing Courthouses", "Scheduling and Listing Court Schedule")));
     }
 
@@ -158,20 +159,55 @@ class ProductionRequestServiceTest {
 
         service.create(OID, form());
 
-        verify(notifyMapper).toRequesterEmail(any(), any(), eq(List.of("slc")));
+        verify(notifyMapper).toConsumerEmail(any(), any(), eq(List.of("slc")));
     }
 
     @Test
-    void both_the_requester_and_the_panel_should_be_emailed() {
+    void the_requester_the_panel_and_the_marketplace_team_should_each_be_emailed() {
         UserEntity user = signedIn();
         givenRequestWillBeRecorded(user);
 
         service.create(OID, form());
 
-        verify(notifyMapper).toRequesterEmail(any(), any(), any());
+        verify(notifyMapper).toConsumerEmail(any(), any(), any());
         REVIEWERS.forEach(reviewer ->
-            verify(notifyMapper).toReviewEmail(any(), any(), any(), eq(reviewer)));
-        verify(notify, times(REVIEWERS.size() + 1)).send(any());
+            verify(notifyMapper).toPanelEmail(any(), any(), any(), eq(reviewer)));
+        AMP_TEAM.forEach(inbox ->
+            verify(notifyMapper).toMarketplaceEmail(any(), any(), any(), eq(inbox)));
+        verify(notify, times(REVIEWERS.size() + AMP_TEAM.size() + 1)).send(any());
+    }
+
+    @Test
+    void outside_production_both_emails_should_go_to_whoever_made_the_request() {
+        // The templates still get exercised; the Data Access and Marketplace teams do not.
+        UserEntity user = signedIn();
+        givenRequestWillBeRecorded(user);
+        when(notifyProperties.redirectingToRequester()).thenReturn(true);
+
+        service.create(OID, form());
+
+        verify(notifyMapper).toPanelEmail(any(), any(), any(), eq(user.getEmail()));
+        verify(notifyMapper).toMarketplaceEmail(any(), any(), any(), eq(user.getEmail()));
+        REVIEWERS.forEach(reviewer ->
+            verify(notifyMapper, never()).toPanelEmail(any(), any(), any(), eq(reviewer)));
+        // One copy each, however many addresses are configured, plus the requester's own.
+        verify(notify, times(3)).send(any());
+    }
+
+    @Test
+    void redirecting_should_change_where_a_mail_goes_and_not_whether_one_is_sent() {
+        UserEntity user = signedIn();
+        givenRequestWillBeRecorded(user);
+        // Never consulted: an environment with no inboxes stays silent, redirecting or not.
+        lenient().when(notifyProperties.redirectingToRequester()).thenReturn(true);
+        when(notifyProperties.reviewers()).thenReturn(List.of());
+        when(notifyProperties.ampTeam()).thenReturn(List.of());
+
+        service.create(OID, form());
+
+        verify(notifyMapper, never()).toPanelEmail(any(), any(), any(), any());
+        verify(notifyMapper, never()).toMarketplaceEmail(any(), any(), any(), any());
+        verify(notify).send(any());
     }
 
     @Test
@@ -179,11 +215,13 @@ class ProductionRequestServiceTest {
         UserEntity user = signedIn();
         givenRequestWillBeRecorded(user);
         when(notifyProperties.reviewers()).thenReturn(List.of());
+        when(notifyProperties.ampTeam()).thenReturn(List.of());
 
         service.create(OID, form());
 
-        verify(notifyMapper, never()).toReviewEmail(any(), any(), any(), any());
-        verify(notifyMapper).toRequesterEmail(any(), any(), any());
+        verify(notifyMapper, never()).toPanelEmail(any(), any(), any(), any());
+        verify(notifyMapper, never()).toMarketplaceEmail(any(), any(), any(), any());
+        verify(notifyMapper).toConsumerEmail(any(), any(), any());
         verify(notify).send(any());
     }
 
@@ -193,16 +231,17 @@ class ProductionRequestServiceTest {
         givenRequestWillBeRecorded(user);
         doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(notify).send(any());
 
-        assertThat(service.create(OID, form()).reference()).startsWith("PCR-");
+        assertThat(service.create(OID, form()).reference()).startsWith("AMP-");
 
         verify(requests).saveAndFlush(any());
         // Notify has no CC, so one reviewer's address failing must not cost the others theirs.
-        verify(notify, times(REVIEWERS.size() + 1)).send(any());
+        verify(notify, times(REVIEWERS.size() + AMP_TEAM.size() + 1)).send(any());
     }
 
     private void givenRequestWillBeRecorded(final UserEntity user) {
         // Field mapping is NotifyMapperTest's job; what matters here is which template is asked for.
         lenient().when(notifyProperties.reviewers()).thenReturn(REVIEWERS);
+        lenient().when(notifyProperties.ampTeam()).thenReturn(AMP_TEAM);
         when(users.requireSignedIn(OID)).thenReturn(user);
         when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
         when(clockService.now()).thenReturn(Instant.parse("2026-10-20T11:00:00Z"));
@@ -227,7 +266,7 @@ class ProductionRequestServiceTest {
         request.setUser(user);
         request.setApplication(owned(user));
         request.setApplicationName("Case Viewer");
-        request.setReference("PCR-ABCD2345");
+        request.setReference("AMP-ABCD2345");
         request.setStatus(ProductionRequestEntity.SUBMITTED);
         request.setSubmittedAt(LocalDateTime.of(2026, 10, 19, 11, 0));
         request.setOrganisation("Example Legal Ltd");
@@ -258,6 +297,8 @@ class ProductionRequestServiceTest {
 
     private ProductionAccessRequest form() {
         return new ProductionAccessRequest(CLIENT_ID, "Example Legal Ltd", LocalDate.of(2027, 3, 27),
-            "low", "Hearing outcomes for listed cases.", "A weekly outcomes report.");
+            "low", "Hearing outcomes for listed cases.", null,
+            "external", List.of("own-team", "supplier"),
+            "Our delivery partner builds the case view on our behalf.", "no", null);
     }
 }

@@ -14,3 +14,5 @@ log_analytics_daily_quota_gb = 5
 
 service_alerts_enabled     = true
 no_telemetry_alert_enabled = true
+
+pgsql_version = "18"

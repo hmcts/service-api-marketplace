@@ -16,3 +16,4 @@ service_alerts_enabled     = true
 no_telemetry_alert_enabled = true
 
 pgsql_version = "18"
+pgsql_sku     = "GP_Standard_D2ds_v5"

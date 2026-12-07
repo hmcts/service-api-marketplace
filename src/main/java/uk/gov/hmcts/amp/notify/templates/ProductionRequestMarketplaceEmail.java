@@ -23,6 +23,7 @@ import java.util.Map;
 public class ProductionRequestMarketplaceEmail implements NotifyEmail {
 
     public static final String TEMPLATE_ID = "5ac4b9d1-3828-4605-ac05-421b4610cd38";
+    public static final String METRIC_NAME = "production_request_marketplace";
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mma", Locale.UK);
@@ -42,6 +43,11 @@ public class ProductionRequestMarketplaceEmail implements NotifyEmail {
     @Override
     public String getTemplateId() {
         return TEMPLATE_ID;
+    }
+
+    @Override
+    public String getMetricName() {
+        return METRIC_NAME;
     }
 
     @Override

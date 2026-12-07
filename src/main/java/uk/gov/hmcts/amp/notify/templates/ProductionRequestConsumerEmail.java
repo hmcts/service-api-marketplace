@@ -12,7 +12,6 @@ import java.util.Map;
 public class ProductionRequestConsumerEmail implements NotifyEmail {
 
     public static final String TEMPLATE_ID = "9a21b7c6-d108-4d63-81bd-0bd52a2f511a";
-    public static final String METRIC_NAME = "production_request_consumer";
 
     private final String emailAddress;
     private final String consumerName;
@@ -23,11 +22,6 @@ public class ProductionRequestConsumerEmail implements NotifyEmail {
     @Override
     public String getTemplateId() {
         return TEMPLATE_ID;
-    }
-
-    @Override
-    public String getMetricName() {
-        return METRIC_NAME;
     }
 
     @Override

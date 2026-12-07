@@ -21,7 +21,6 @@ import java.util.Map;
 public class ProductionRequestPanelEmail implements NotifyEmail {
 
     public static final String TEMPLATE_ID = "d632ba87-dfde-46a8-89fc-d5377e7cf2c1";
-    public static final String METRIC_NAME = "production_request_panel";
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mma", Locale.UK);
@@ -47,11 +46,6 @@ public class ProductionRequestPanelEmail implements NotifyEmail {
     @Override
     public String getTemplateId() {
         return TEMPLATE_ID;
-    }
-
-    @Override
-    public String getMetricName() {
-        return METRIC_NAME;
     }
 
     @Override

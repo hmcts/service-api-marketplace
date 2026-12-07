@@ -19,7 +19,7 @@ public class DependencyMetrics {
     public static final String CALLS = "amp.dependency.calls";
     public static final String GRAPH = "graph";
     public static final String APIM = "apim";
-    public static final String NOTIFY = "notify";
+    public static final String GOV_NOTIFY = "notify";
 
     private static final String ERROR = "error";
 

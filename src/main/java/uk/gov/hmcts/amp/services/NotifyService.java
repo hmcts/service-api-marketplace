@@ -14,7 +14,7 @@ import uk.gov.service.notify.NotificationClientApi;
 import uk.gov.service.notify.NotificationClientException;
 import uk.gov.service.notify.SendEmailResponse;
 
-import static uk.gov.hmcts.amp.metrics.DependencyMetrics.NOTIFY;
+import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GOV_NOTIFY;
 
 
 /** Email through GOV.UK Notify. */
@@ -29,7 +29,7 @@ public class NotifyService {
 
     public void send(final NotifyEmail email) {
         final NotificationClientApi notify = requireConfigured();
-        final SendEmailResponse sent = metrics.time(NOTIFY, email.getMetricName(), () -> sendEmail(notify, email));
+        final SendEmailResponse sent = metrics.time(GOV_NOTIFY, email.getMetricName(), () -> sendEmail(notify, email));
         log.info(
             "Notify accepted template {} to {} as notification {}",
             email.getTemplateId(), EmailMask.masked(email.getEmailAddress()), sent.getNotificationId()

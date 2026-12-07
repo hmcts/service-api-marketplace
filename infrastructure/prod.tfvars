@@ -12,7 +12,6 @@ apim_service_name    = "sps-api-mgmt-prod"
 log_analytics_retention_days = 90
 log_analytics_daily_quota_gb = 5
 
-# Off while the apps are not deployed to prod (hmcts/cnp-flux-config#49633): with no pods the web
 # health check and the no-telemetry alert would fire every 15 minutes. Turn back on at go-live.
 service_alerts_enabled     = false
 no_telemetry_alert_enabled = false

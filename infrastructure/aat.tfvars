@@ -10,3 +10,5 @@ superseded_vault_id = "/subscriptions/1c4f0704-a29e-403d-b719-b90c34ef14c9/resou
 
 service_alerts_enabled     = true
 no_telemetry_alert_enabled = true
+
+pgsql_version = "18"

@@ -23,8 +23,5 @@ withNightlyPipeline(type, product, component) {
   env.SecurityRules = params.SecurityRules
   enableSecurityScan()
 
-  // Fortify on Demand static scan. It reads fortify-on-demand-username and fortify-on-demand-password
-  // (our FoD login and PAT) from amp-marketplace-aat, and the release ID from config/fortify-client.properties.
-  // The vault is named because the library's default, amp-aat, is the name from before the rename
   enableFortifyScan('amp-marketplace-aat')
 }

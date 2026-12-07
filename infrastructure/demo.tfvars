@@ -9,3 +9,4 @@ apim_service_name    = "sps-api-mgmt-demo"
 alert_limit_reached = true
 
 pgsql_version = "18"
+pgsql_sku     = "GP_Standard_D2ds_v5"

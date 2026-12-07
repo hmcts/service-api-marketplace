@@ -22,6 +22,7 @@ public class WireMockPortalInitialise implements ApplicationContextInitializer<C
     public static final String PCD = "crime-prosecution-case-details";
     public static final String DL = "crime-defendant-details-api";
     public static final String PCR = "crime-case-prison-court-register-api";
+    public static final String HRDS = "crime-hearing-results-document-subscription-api";
 
     private static final WireMockServer WIREMOCK_PORTAL = new WireMockServer(wireMockConfig().dynamicPort());
     private static final Map<String, String> PUBLISHED = new HashMap<>();
@@ -46,6 +47,11 @@ public class WireMockPortalInitialise implements ApplicationContextInitializer<C
             """);
         publish(PCR, """
             Returns the prosecution case results recorded at a hearing, per defendant.
+            """);
+        publish(HRDS, """
+            Allows organisations to be automatically notified when crime hearing result
+            documents become available, such as when a verdict is recorded or sentencing
+            notes are published.
             """);
     }
 

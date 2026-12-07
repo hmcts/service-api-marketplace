@@ -29,7 +29,7 @@ class CatalogueApiFunctionalTest {
             shortCodes.add(api.path("shortCode").asText());
             assertThat(api.path("summary").asText()).isNotBlank();
         }
-        assertThat(shortCodes).contains("dl", "pcd", "pcr", "rcc", "slc");
+        assertThat(shortCodes).contains("dl", "hrds", "pcd", "pcr", "rcc", "slc");
         assertThat(titles).isSorted();
     }
 
@@ -44,7 +44,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr"})
+    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr", "hrds"})
     void each_api_should_carry_what_a_consumer_asks_for_a_token_on(final String shortCode) throws Exception {
         var api = json(http.get("/catalogue/" + shortCode));
 
@@ -53,7 +53,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr"})
+    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr", "hrds"})
     void each_api_should_link_to_its_try_it_now_page_in_the_developer_portal(final String shortCode)
         throws Exception {
         var api = json(http.get("/catalogue/" + shortCode));
@@ -64,7 +64,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr"})
+    @ValueSource(strings = {"slc", "rcc", "pcd", "dl", "pcr", "hrds"})
     void each_api_should_have_a_description_even_when_the_portal_cannot_be_read(final String shortCode)
         throws Exception {
         var response = http.get("/catalogue/" + shortCode);
@@ -74,7 +74,7 @@ class CatalogueApiFunctionalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pcd", "dl", "pcr"})
+    @ValueSource(strings = {"pcd", "dl", "pcr", "hrds"})
     void the_newer_case_administration_apis_should_be_published_on_try_it_now(final String shortCode)
         throws Exception {
         var api = json(http.get("/catalogue/" + shortCode));

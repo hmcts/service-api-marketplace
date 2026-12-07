@@ -11,3 +11,8 @@ apim_resource_group  = "rg-sps-platform-sbox"
 apim_service_name    = "sps-api-mgmt-sbox"
 
 pgsql_version = "18"
+
+# Outside prod the cluster is shut down overnight and at weekends, when these would otherwise fire every 15 minutes.
+service_alerts_enabled      = true
+no_telemetry_alert_enabled  = true
+alert_only_in_cluster_hours = true

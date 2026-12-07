@@ -19,6 +19,10 @@ resource "azurerm_monitor_action_group" "slack" {
 }
 
 locals {
+  # Outside prod the platform shuts AKS down from 20:00 to 06:30 and at weekends, so an app that is down then
+  # is expected. 07:00 to 19:00 UTC, Monday to Friday, sits inside cluster hours in both GMT and BST.
+  cluster_hours = var.alert_only_in_cluster_hours ? "| where dayofweek(now()) between (1d .. 5d) and hourofday(now()) between (7 .. 18)" : ""
+
   web_host          = var.env == "prod" ? "amp-marketplace-web.platform.hmcts.net" : "amp-marketplace-web.${var.env}.platform.hmcts.net"
   web_health_test   = "${var.product}-${var.component}-${var.env}-web-health"
   monitored_app_ids = ["amp-marketplace", "amp-marketplace-web"]
@@ -61,6 +65,7 @@ locals {
         | where name == "${local.web_health_test}"
         | summarize FailedLocations = dcountif(location, success == false)
         | where FailedLocations >= 2
+        ${local.cluster_hours}
       EOT
     }
   }
@@ -74,6 +79,7 @@ locals {
       query       = <<-EOT
         datatable(App: string) ${jsonencode(local.monitored_app_ids)}
         | join kind = leftanti (union requests, customMetrics, traces | distinct App = cloud_RoleName) on App
+        ${local.cluster_hours}
       EOT
     }
   }

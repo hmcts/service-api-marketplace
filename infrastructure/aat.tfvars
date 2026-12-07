@@ -8,7 +8,9 @@ apim_service_name    = "sps-api-mgmt-aat"
 
 superseded_vault_id = "/subscriptions/1c4f0704-a29e-403d-b719-b90c34ef14c9/resourceGroups/amp-marketplace-aat/providers/Microsoft.KeyVault/vaults/amp-aat"
 
-service_alerts_enabled     = true
-no_telemetry_alert_enabled = true
+# Outside prod the cluster is shut down overnight and at weekends, when these would otherwise fire every 15 minutes.
+service_alerts_enabled      = true
+no_telemetry_alert_enabled  = true
+alert_only_in_cluster_hours = true
 
 pgsql_version = "18"

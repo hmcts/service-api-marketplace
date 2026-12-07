@@ -40,6 +40,10 @@ spring:
       maximumPoolSize: 2
   flyway:
     enabled: true
+    # Wait for the database at startup (environment start, failover, maintenance) rather than
+    # fail and be restarted. Backoff doubles from 1s up to the interval: about 2-3 minutes in all.
+    connect-retries: 8
+    connect-retries-interval: 10s
     locations: classpath:db/migration
     baseline-on-migrate: true
     # missing: AAT records migrations from old PR previews that never reached master.

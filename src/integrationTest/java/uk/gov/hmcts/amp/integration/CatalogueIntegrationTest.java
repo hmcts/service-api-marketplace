@@ -38,34 +38,35 @@ class CatalogueIntegrationTest {
     void the_list_should_carry_what_the_catalogue_pages_show() throws Exception {
         mockMvc.perform(get(PATH))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[4].shortCode").value("slc"))
-            .andExpect(jsonPath("$[4].title").value("Scheduling and Listing Court Schedule"))
+            .andExpect(jsonPath("$[5].shortCode").value("slc"))
+            .andExpect(jsonPath("$[5].title").value("Scheduling and Listing Court Schedule"))
             // Derived from the published specification, not stored.
-            .andExpect(jsonPath("$[4].summary").value(containsString("court hearing schedule")))
-            .andExpect(jsonPath("$[4].team").value("api-marketplace"))
-            .andExpect(jsonPath("$[4].domain").value("Scheduling and listing"))
-            .andExpect(jsonPath("$[4].platform").value("Common Platform"))
-            .andExpect(jsonPath("$[4].subscribable").value(true));
+            .andExpect(jsonPath("$[5].summary").value(containsString("court hearing schedule")))
+            .andExpect(jsonPath("$[5].team").value("api-marketplace"))
+            .andExpect(jsonPath("$[5].domain").value("Scheduling and listing"))
+            .andExpect(jsonPath("$[5].platform").value("Common Platform"))
+            .andExpect(jsonPath("$[5].subscribable").value(true));
     }
 
     @Test
     void the_list_should_be_ordered_by_title_so_the_page_needs_no_sort() throws Exception {
         mockMvc.perform(get(PATH))
             .andExpect(jsonPath("$[0].title").value("Crime Defendant Details"))
-            .andExpect(jsonPath("$[1].title").value("Crime Prosecution Case Details"))
-            .andExpect(jsonPath("$[2].title").value("Crime Results Prison Court Register"))
-            .andExpect(jsonPath("$[3].title").value("Refdata Court Hearing Courthouses"))
-            .andExpect(jsonPath("$[4].title").value("Scheduling and Listing Court Schedule"));
+            .andExpect(jsonPath("$[1].title").value("Crime Hearing Results Document Subscription"))
+            .andExpect(jsonPath("$[2].title").value("Crime Prosecution Case Details"))
+            .andExpect(jsonPath("$[3].title").value("Crime Results Prison Court Register"))
+            .andExpect(jsonPath("$[4].title").value("Refdata Court Hearing Courthouses"))
+            .andExpect(jsonPath("$[5].title").value("Scheduling and Listing Court Schedule"));
     }
 
     @Test
     void the_list_should_leave_out_what_the_detail_page_is_for() throws Exception {
         mockMvc.perform(get(PATH))
-            .andExpect(jsonPath("$[4].description").doesNotExist())
-            .andExpect(jsonPath("$[4].docsUrl").doesNotExist())
-            .andExpect(jsonPath("$[4].gatewayPath").doesNotExist())
-            .andExpect(jsonPath("$[4].resourceAppId").doesNotExist())
-            .andExpect(jsonPath("$[4].role").doesNotExist());
+            .andExpect(jsonPath("$[5].description").doesNotExist())
+            .andExpect(jsonPath("$[5].docsUrl").doesNotExist())
+            .andExpect(jsonPath("$[5].gatewayPath").doesNotExist())
+            .andExpect(jsonPath("$[5].resourceAppId").doesNotExist())
+            .andExpect(jsonPath("$[5].role").doesNotExist());
     }
 
     @Test

@@ -15,4 +15,5 @@ log_analytics_daily_quota_gb = 5
 service_alerts_enabled     = true
 no_telemetry_alert_enabled = true
 
-pgsql_sku = "GP_Standard_D2ds_v5"
+pgsql_version = "18"
+pgsql_sku     = "GP_Standard_D2ds_v5"

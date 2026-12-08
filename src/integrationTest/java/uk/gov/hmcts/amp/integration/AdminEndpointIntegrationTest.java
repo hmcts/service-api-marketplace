@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -360,6 +361,103 @@ class AdminEndpointIntegrationTest {
             .andExpect(status().isForbidden());
         mockMvc.perform(nonAdminGet(REQUESTS + "/AMP-ABCD2345"))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void an_admin_should_record_a_decision_and_see_it_on_the_request() throws Exception {
+        givenASubmittedRequest();
+
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-ABCD2345/decision",
+                decision("APPROVED", "Approved for the APIs listed.")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reference").value("AMP-ABCD2345"))
+            .andExpect(jsonPath("$.status").value("APPROVED"))
+            .andExpect(jsonPath("$.decisionMessage").value("Approved for the APIs listed."))
+            .andExpect(jsonPath("$.decidedBy").value("Ada Lovelace"))
+            .andExpect(jsonPath("$.decidedAt").isNotEmpty());
+
+        mockMvc.perform(adminGet(REQUESTS + "/AMP-ABCD2345"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("APPROVED"))
+            .andExpect(jsonPath("$.decidedBy").value("Ada Lovelace"));
+    }
+
+    @Test
+    void recording_a_decision_again_should_replace_the_one_before_it() throws Exception {
+        givenASubmittedRequest();
+
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-ABCD2345/decision", decision("IN_REVIEW", null)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+            .andExpect(jsonPath("$.decisionMessage").doesNotExist());
+
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-ABCD2345/decision",
+                decision("DECLINED", "The data asked for is wider than the use case.")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("DECLINED"))
+            .andExpect(jsonPath("$.decisionMessage")
+                .value("The data asked for is wider than the use case."));
+    }
+
+    @Test
+    void turning_a_request_down_without_a_message_should_be_refused() throws Exception {
+        givenASubmittedRequest();
+
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-ABCD2345/decision", decision("DECLINED", null)))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(adminGet(REQUESTS + "/AMP-ABCD2345"))
+            .andExpect(jsonPath("$.status").value("SUBMITTED"));
+    }
+
+    @Test
+    void decision_the_service_does_not_recognise_should_be_refused() throws Exception {
+        givenASubmittedRequest();
+
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-ABCD2345/decision", decision("MAYBE", "Hmm.")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deciding_a_request_that_is_not_there_should_be_not_found() throws Exception {
+        mockMvc.perform(adminPost(REQUESTS + "/AMP-NOTHERE1/decision", decision("APPROVED", null)))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void user_who_is_not_an_admin_should_be_refused_the_decision() throws Exception {
+        givenASubmittedRequest();
+
+        mockMvc.perform(post(REQUESTS + "/AMP-ABCD2345/decision")
+                .with(jwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(decision("APPROVED", null)))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(adminGet(REQUESTS + "/AMP-ABCD2345"))
+            .andExpect(jsonPath("$.status").value("SUBMITTED"));
+    }
+
+    private void givenASubmittedRequest() {
+        final UserEntity grace = users.findById(graceId).orElseThrow();
+        final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
+        productionRequests.save(
+            productionRequest(grace, caseViewer, "AMP-ABCD2345", "Northshire Police", NOW));
+    }
+
+    private static String decision(final String decision, final String message) {
+        return message == null
+            ? "{\"decision\": \"%s\"}".formatted(decision)
+            : "{\"decision\": \"%s\", \"message\": \"%s\"}".formatted(decision, message);
+    }
+
+    /** Ada holds the role here, so a decision she records comes back under her name. */
+    private static MockHttpServletRequestBuilder adminPost(final String uri, final String body) {
+        return post(uri)
+            .with(jwt().jwt(token -> token.claim("oid", ADA))
+                .authorities(new SimpleGrantedAuthority("ROLE_amp_admin")))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body);
     }
 
     private static ProductionRequestEntity productionRequest(final UserEntity owner,

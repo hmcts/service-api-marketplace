@@ -10,5 +10,6 @@ public record AdminProductionRequestDetail(String reference, String status, Loca
                                            LocalDate goLiveDate, String callVolume, String dataRequest,
                                            String proposedOutputs, String organisationType,
                                            List<String> dataRecipients, String dataRecipientsExplanation,
-                                           String dataCombined, String dataCombinedDescription) {
+                                           String dataCombined, String dataCombinedDescription,
+                                           String decisionMessage, String decidedBy, LocalDateTime decidedAt) {
 }

@@ -95,6 +95,7 @@ openApiGenerate {
     ApiAccess           : 'uk.gov.hmcts.amp.domain.ApiAccess',
     NewProductionRequest: 'uk.gov.hmcts.amp.domain.ProductionAccessRequest',
     NewApiSubscription  : 'uk.gov.hmcts.amp.domain.ApiSubscriptionRequest',
+    ProductionDecision  : 'uk.gov.hmcts.amp.domain.ProductionDecisionRequest',
     Error               : 'uk.gov.hmcts.amp.domain.ErrorResponse',
   ]
   typeMappings = ['string+local-date-time': 'LocalDateTime']

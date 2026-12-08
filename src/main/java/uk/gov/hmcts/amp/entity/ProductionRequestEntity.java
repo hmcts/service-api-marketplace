@@ -68,4 +68,10 @@ public class ProductionRequestEntity {
     private String dataCombined;
 
     private String dataCombinedDescription;
+
+    private String decisionMessage;
+
+    private String decidedBy;
+
+    private LocalDateTime decidedAt;
 }

@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.functional;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -22,6 +23,8 @@ class AdminFunctionalTest {
     // Shaped like a JWT, but signed by nobody: it must never pass for an admin token.
     private static final String FORGED_TOKEN = "Bearer eyJhbGciOiJub25lIn0."
         + "eyJyb2xlcyI6WyJhbXBfYWRtaW4iXX0.";
+    private static final String DECISION = "/admin/production-requests/AMP-ABCD2345/decision";
+    private static final String APPROVAL = "{\"decision\": \"APPROVED\"}";
 
     private final FunctionalClient http = new FunctionalClient();
 
@@ -29,7 +32,7 @@ class AdminFunctionalTest {
     static Stream<String> adminPaths() {
         return Stream.of("/admin/users", "/admin/users/1", "/admin/users/lookup", "/admin/users/lookup/" + OID,
             "/admin/applications", "/admin/applications/1", "/admin/production-requests",
-            "/admin/production-requests/AMP-ABCD2345");
+            "/admin/production-requests/AMP-ABCD2345", DECISION);
     }
 
     @ParameterizedTest
@@ -48,6 +51,22 @@ class AdminFunctionalTest {
     @MethodSource("adminPaths")
     void an_admin_path_should_be_refused_for_a_token_nobody_signed(final String path) throws Exception {
         assertRefused(http.get(path, "Authorization", FORGED_TOKEN));
+    }
+
+    // The probes above only ever send GET, which a guard covering reads and not writes passes.
+    @Test
+    void recording_a_decision_should_be_refused_without_a_token() throws Exception {
+        assertRefused(http.post(DECISION, APPROVAL));
+    }
+
+    @Test
+    void recording_a_decision_should_be_refused_for_a_token_nobody_signed() throws Exception {
+        assertRefused(http.post(DECISION, APPROVAL, "Authorization", FORGED_TOKEN));
+    }
+
+    @Test
+    void the_requesting_user_header_alone_should_not_record_a_decision() throws Exception {
+        assertRefused(http.post(DECISION, APPROVAL, REQUESTING_USER_ID, OID));
     }
 
     private static void assertRefused(final HttpResponse<String> response) {

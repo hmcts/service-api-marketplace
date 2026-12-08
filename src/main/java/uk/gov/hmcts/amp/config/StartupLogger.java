@@ -67,9 +67,15 @@ public class StartupLogger {
     }
 
     String notifySettings() {
-        return "api key %s, base url %s, environment %s, %s".formatted(
+        return "api key %s, base url %s, environment %s, email links to %s, %s".formatted(
             whetherSet(notifyProperties.apiKey()), notifyProperties.baseUrl(),
-            notifyProperties.environmentName(), recipients());
+            notifyProperties.environmentName(), linkTarget(), recipients());
+    }
+
+    /** An environment that names no web app links every email to sandbox instead. */
+    private String linkTarget() {
+        final String marketplace = notifyProperties.marketplace();
+        return marketplace.isEmpty() ? "NOT SET" : marketplace;
     }
 
     /** Naming inboxes that are not being written to reads as though they are. */

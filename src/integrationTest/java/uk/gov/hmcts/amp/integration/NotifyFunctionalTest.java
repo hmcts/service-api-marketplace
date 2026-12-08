@@ -2,14 +2,18 @@ package uk.gov.hmcts.amp.integration;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ContextConfiguration;
 import uk.gov.hmcts.amp.domain.CallVolume;
 import uk.gov.hmcts.amp.domain.DataCombined;
 import uk.gov.hmcts.amp.domain.DataRecipient;
+import uk.gov.hmcts.amp.domain.Decision;
 import uk.gov.hmcts.amp.domain.OrganisationType;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
+import uk.gov.hmcts.amp.notify.templates.ProductionRequestDecisionEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestPanelEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestMarketplaceEmail;
 import uk.gov.hmcts.amp.services.NotifyService;
@@ -94,5 +98,32 @@ class NotifyFunctionalTest {
             "AMP-FUNCTEST"
         );
         assertThatCode(() -> notifyService.send(template)).doesNotThrowAnyException();
+    }
+
+    // One template picks its paragraph from the flags we send, so a flag Notify reads
+    // differently from us renders the wrong email rather than failing.
+    @ParameterizedTest
+    @EnumSource(Decision.class)
+    void notify_should_send_the_decision_email_for_every_outcome(final Decision decision) {
+        assertThatCode(() -> notifyService.send(
+            decisionEmail(decision, "Message from the functional test."))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void notify_should_send_a_decision_nobody_wrote_a_message_on() {
+        assertThatCode(() -> notifyService.send(
+            decisionEmail(Decision.APPROVED, null))).doesNotThrowAnyException();
+    }
+
+    private static ProductionRequestDecisionEmail decisionEmail(final Decision decision, final String message) {
+        return new ProductionRequestDecisionEmail(
+            TEST_EMAIL,
+            "Case Viewer",
+            "AMP-FUNCTEST",
+            decision,
+            message,
+            "DataAccessPanel@justice.gov.uk",
+            "https://amp-marketplace-web.sandbox.platform.hmcts.net"
+        );
     }
 }

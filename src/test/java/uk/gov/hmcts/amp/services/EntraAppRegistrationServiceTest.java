@@ -4,6 +4,7 @@ import com.azure.core.credential.AccessToken;
 import com.azure.core.credential.TokenCredential;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -150,6 +151,28 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void grant_should_be_assigned_again_while_graph_does_not_know_the_new_service_principal_yet() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("replication")
+            .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("replicated")
+            .willReturn(graphError(400, "Not a valid reference update.")));
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("replication")
+            .whenScenarioStateIs("replicated").willReturn(json("{\"id\":\"assignment-1\"}")));
+
+        service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        // Each attempt sends the whole body: a Kiota model reused across attempts sends it only once.
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)).withRequestBody(equalToJson("""
+            {"principalId":"%s","resourceId":"%s","appRoleId":"%s"}"""
+            .formatted(CONSUMER_SP_ID, API_SP_ID, ROLE_ID), true, true)));
+        // One grant, timed once as a success: the alert only sees grants that really failed.
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
+        assertThat(registry.find(DependencyMetrics.CALLS).tag("operation", "grant_role")
+            .tag("outcome", "client_error").timer()).isNull();
+    }
+
+    @Test
     void refused_grant_the_application_does_not_hold_should_still_fail() {
         stubServicePrincipalLookups();
         stubApiRoles();
@@ -160,6 +183,24 @@ class EntraAppRegistrationServiceTest {
         assertThatThrownBy(() -> service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+
+        // Still unknown after every attempt: the configured limit, then the refusal.
+        mockEntra.verify(ATTEMPTS, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+        assertThat(calls("graph", "grant_role", "client_error")).isEqualTo(1);
+    }
+
+    @Test
+    void any_other_refusal_should_not_be_assigned_again() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
+            "Invalid value specified for property 'appRoleId'.")));
+        stubAssignments("{\"value\":[]}");
+
+        assertThatThrownBy(() -> service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
+            .isInstanceOf(ResponseStatusException.class);
+
+        mockEntra.verify(1, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
     }
 
     @Test

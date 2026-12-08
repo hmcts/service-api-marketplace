@@ -100,6 +100,11 @@ variable "no_telemetry_alert_enabled" {
   default     = false
 }
 
+variable "alert_only_in_cluster_hours" {
+  description = "Only raise the web-unreachable and no-telemetry alerts while the platform runs non-prod clusters (weekdays 07:00 to 19:00 UTC)"
+  default     = false
+}
+
 variable "alert_limit_reached" {
   description = "Create the App Insights daily cap alert as a log search alert, where the subscription has used its 100 activity log alerts"
   default     = false

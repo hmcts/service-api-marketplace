@@ -111,7 +111,14 @@ public class AdminService {
             request.getGoLiveDate(), request.getCallVolume(), request.getDataRequest(),
             request.getProposedOutputs(), request.getOrganisationType(), request.getDataRecipients(),
             request.getDataRecipientsExplanation(), request.getDataCombined(),
-            request.getDataCombinedDescription());
+            request.getDataCombinedDescription(), request.getDecisionMessage(),
+            whoDecided(request.getDecidedBy()), request.getDecidedAt());
+    }
+
+    /** An object id belonging to nobody reads as undecided rather than as a blank name. */
+    private String whoDecided(final String decidedBy) {
+        return decidedBy == null ? null
+            : userRepository.findByEntraObjectId(decidedBy).map(AdminService::nameOf).orElse(null);
     }
 
     /** An application's API titles in subscription order; a short code with no catalogue row names itself. */

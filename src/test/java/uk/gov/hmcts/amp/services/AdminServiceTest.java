@@ -35,6 +35,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -149,6 +151,38 @@ class AdminServiceTest {
         assertThatThrownBy(() -> service.getProductionRequest("AMP-NOTHERE1"))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void decided_request_should_name_the_admin_rather_than_their_object_id() {
+        final ProductionRequestEntity request = request("AMP-ABCD2345", "Northshire Police");
+        request.setStatus("APPROVED");
+        request.setDecisionMessage("Approved for the APIs listed.");
+        request.setDecidedBy("cccccccc-1111-2222-3333-444444444444");
+        request.setDecidedAt(LocalDateTime.of(2026, 12, 8, 14, 2, 11));
+        when(productionRequestRepository.findByReference("AMP-ABCD2345")).thenReturn(Optional.of(request));
+        when(userRepository.findByEntraObjectId("cccccccc-1111-2222-3333-444444444444"))
+            .thenReturn(Optional.of(user(5L, "Ada", "Lovelace")));
+
+        final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
+
+        assertThat(detail.status()).isEqualTo("APPROVED");
+        assertThat(detail.decisionMessage()).isEqualTo("Approved for the APIs listed.");
+        assertThat(detail.decidedBy()).isEqualTo("Ada Lovelace");
+        assertThat(detail.decidedAt()).isEqualTo(LocalDateTime.of(2026, 12, 8, 14, 2, 11));
+    }
+
+    @Test
+    void an_undecided_request_should_carry_no_decision_and_look_nobody_up() {
+        when(productionRequestRepository.findByReference("AMP-ABCD2345"))
+            .thenReturn(Optional.of(request("AMP-ABCD2345", "Northshire Police")));
+
+        final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
+
+        assertThat(detail.decisionMessage()).isNull();
+        assertThat(detail.decidedBy()).isNull();
+        assertThat(detail.decidedAt()).isNull();
+        verify(userRepository, never()).findByEntraObjectId(any());
     }
 
     private static ProductionRequestEntity request(final String reference, final String organisation) {

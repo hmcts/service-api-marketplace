@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.amp.audit.AuditAction;
 import uk.gov.hmcts.amp.audit.LogAudit;
+import uk.gov.hmcts.amp.domain.ProductionDecisionRequest;
 import uk.gov.hmcts.amp.mappers.ResponseMapper;
 import uk.gov.hmcts.amp.openapi.api.AdminApi;
 import uk.gov.hmcts.amp.openapi.model.AdminApplicationDetail;
@@ -17,6 +18,8 @@ import uk.gov.hmcts.amp.openapi.model.AuditEventPage;
 import uk.gov.hmcts.amp.openapi.model.User;
 import uk.gov.hmcts.amp.services.AdminService;
 import uk.gov.hmcts.amp.services.AuditEventService;
+import uk.gov.hmcts.amp.services.ProductionDecisionService;
+import uk.gov.hmcts.amp.services.SignedInCaller;
 import uk.gov.hmcts.amp.services.UserService;
 
 import java.time.OffsetDateTime;
@@ -30,7 +33,9 @@ public class AdminController implements AdminApi {
     private final AdminService admin;
     private final AuditEventService auditEvents;
     private final UserService users;
+    private final ProductionDecisionService decisions;
     private final ResponseMapper mapper;
+    private final SignedInCaller caller;
 
     @Override
     @LogAudit(action = AuditAction.ADMIN_USERS_LISTED)
@@ -86,6 +91,16 @@ public class AdminController implements AdminApi {
     public AdminProductionRequestDetail getAdminProductionRequest(final String reference) {
         log.info("Read production credentials request {} for an admin", reference);
         return mapper.toAdminProductionRequestDetail(admin.getProductionRequest(reference));
+    }
+
+    @Override
+    @LogAudit(action = AuditAction.ADMIN_PRODUCTION_REQUEST_DECIDED, target = "#reference")
+    public AdminProductionRequestDetail recordProductionRequestDecision(
+        final String reference, final ProductionDecisionRequest decision) {
+        log.info("Record the {} decision on production credentials request {}",
+            decision.decision(), reference);
+        return mapper.toAdminProductionRequestDetail(
+            decisions.record(reference, decision, caller.objectId()));
     }
 
     @Override

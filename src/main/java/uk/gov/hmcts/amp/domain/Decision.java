@@ -19,9 +19,6 @@ public enum Decision {
     }
 
     public static Decision fromStatus(final String status) {
-        if (status == null) {
-            return null;
-        }
         return Arrays.stream(values())
             .filter(decision -> decision.name().equals(status))
             .findFirst()

@@ -100,7 +100,7 @@ public class AdminController implements AdminApi {
         log.info("Record the {} decision on production credentials request {}",
             decision.decision(), reference);
         return mapper.toAdminProductionRequestDetail(
-            decisions.record(reference, decision, caller.objectId()));
+            decisions.recordDecision(reference, decision, caller.objectId()));
     }
 
     @Override

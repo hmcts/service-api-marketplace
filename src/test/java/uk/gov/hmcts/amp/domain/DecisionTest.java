@@ -33,8 +33,9 @@ class DecisionTest {
     }
 
     @Test
-    void an_undecided_request_should_map_to_nothing_rather_than_fail() {
-        assertThat(Decision.fromStatus(null)).isNull();
+    void no_status_at_all_should_be_refused_rather_than_read_as_a_decision() {
+        assertThatThrownBy(() -> Decision.fromStatus(null))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

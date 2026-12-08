@@ -47,7 +47,7 @@ class ProductionDecisionServiceTest {
     void approving_a_request_should_store_the_decision_with_who_decided_and_when() {
         givenASubmittedRequest();
 
-        service.record(REFERENCE, new ProductionDecisionRequest("APPROVED", "  Approved.  "), ADMIN_OID);
+        service.recordDecision(REFERENCE, new ProductionDecisionRequest("APPROVED", "  Approved.  "), ADMIN_OID);
 
         final ArgumentCaptor<ProductionRequestEntity> stored =
             ArgumentCaptor.forClass(ProductionRequestEntity.class);
@@ -62,7 +62,7 @@ class ProductionDecisionServiceTest {
     void decision_with_no_message_should_be_stored_as_nothing_rather_than_as_blank() {
         final ProductionRequestEntity request = givenASubmittedRequest();
 
-        service.record(REFERENCE, new ProductionDecisionRequest("IN_REVIEW", "   "), ADMIN_OID);
+        service.recordDecision(REFERENCE, new ProductionDecisionRequest("IN_REVIEW", "   "), ADMIN_OID);
 
         assertThat(request.getDecisionMessage()).isNull();
     }
@@ -71,7 +71,7 @@ class ProductionDecisionServiceTest {
     void recorded_decision_should_be_answered_with_the_request_as_it_now_stands() {
         givenASubmittedRequest();
 
-        service.record(REFERENCE, new ProductionDecisionRequest("DECLINED", "Too broad."), ADMIN_OID);
+        service.recordDecision(REFERENCE, new ProductionDecisionRequest("DECLINED", "Too broad."), ADMIN_OID);
 
         verify(admin).getProductionRequest(REFERENCE);
     }
@@ -81,7 +81,7 @@ class ProductionDecisionServiceTest {
         when(requests.findByReference(REFERENCE)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
-            service.record(REFERENCE, new ProductionDecisionRequest("APPROVED", null), ADMIN_OID))
+            service.recordDecision(REFERENCE, new ProductionDecisionRequest("APPROVED", null), ADMIN_OID))
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("404");
 

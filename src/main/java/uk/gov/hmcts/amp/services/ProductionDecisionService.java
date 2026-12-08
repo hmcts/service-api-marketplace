@@ -28,9 +28,9 @@ public class ProductionDecisionService {
     private final AdminService admin;
     private final ClockService clockService;
 
-    public AdminProductionRequestDetail record(final String reference,
-                                               final ProductionDecisionRequest decisionRequest,
-                                               final String callerObjectId) {
+    public AdminProductionRequestDetail recordDecision(final String reference,
+                                                       final ProductionDecisionRequest decisionRequest,
+                                                       final String callerObjectId) {
         final Decision decision = Decision.fromStatus(decisionRequest.decision());
         final ProductionRequestEntity request = requests.findByReference(reference)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No request " + reference + "."));

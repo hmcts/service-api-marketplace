@@ -63,7 +63,7 @@ locals {
       query       = <<-EOT
         availabilityResults
         | where name == "${local.web_health_test}"
-        | summarize FailedLocations = dcountif(location, success == false)
+        | summarize FailedLocations = dcountif(location, success == "0")
         | where FailedLocations >= 2
         ${local.cluster_hours}
       EOT

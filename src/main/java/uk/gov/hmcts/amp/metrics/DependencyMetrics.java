@@ -7,10 +7,11 @@ import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.service.notify.NotificationClientException;
 
 import java.util.function.Supplier;
 
-/** Times each step of a call to Graph or APIM, by outcome, so a failing step shows up by name. */
+/** Times each step of a call to Graph, APIM or GOV.UK Notify, by outcome, so a failing step shows up by name. */
 @Component
 @RequiredArgsConstructor
 public class DependencyMetrics {
@@ -18,6 +19,7 @@ public class DependencyMetrics {
     public static final String CALLS = "amp.dependency.calls";
     public static final String GRAPH = "graph";
     public static final String APIM = "apim";
+    public static final String GOV_NOTIFY = "notify";
 
     private static final String ERROR = "error";
 
@@ -63,7 +65,7 @@ public class DependencyMetrics {
         return status >= CLIENT_ERROR ? "client_error" : ERROR;
     }
 
-    /** The status from Graph or Azure where there is one, rather than the 502 a retry wraps it in. */
+    /** The status from Graph, Azure or Notify where there is one, rather than the 502 our exception wraps it in. */
     private static Integer statusOf(final Throwable failure) {
         Integer status = null;
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -72,6 +74,10 @@ public class DependencyMetrics {
             }
             if (cause instanceof ApiException graph) {
                 return graph.getResponseStatusCode();
+            }
+            if (cause instanceof NotificationClientException notify) {
+                // 0 when Notify was not reached at all, such as a timeout: an error, not a status.
+                return notify.getHttpResult() > 0 ? notify.getHttpResult() : null;
             }
             if (cause instanceof ResponseStatusException ours) {
                 status = ours.getStatusCode().value();

@@ -8,10 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.NotifyProperties;
 import uk.gov.hmcts.amp.domain.NotifyEmail;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 import uk.gov.hmcts.amp.notify.EmailMask;
 import uk.gov.service.notify.NotificationClientApi;
 import uk.gov.service.notify.NotificationClientException;
 import uk.gov.service.notify.SendEmailResponse;
+
+import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GOV_NOTIFY;
 
 
 /** Email through GOV.UK Notify. */
@@ -22,24 +25,30 @@ public class NotifyService {
 
     private final NotifyProperties config;
     private final ObjectProvider<NotificationClientApi> client;
+    private final DependencyMetrics metrics;
 
     public void send(final NotifyEmail email) {
         final NotificationClientApi notify = requireConfigured();
+        final SendEmailResponse sent = metrics.time(GOV_NOTIFY, email.getMetricName(), () -> sendEmail(notify, email));
+        log.info(
+            "Notify accepted template {} to {} as notification {}",
+            email.getTemplateId(), EmailMask.masked(email.getEmailAddress()), sent.getNotificationId()
+        );
+    }
+
+    private static SendEmailResponse sendEmail(final NotificationClientApi notify, final NotifyEmail email) {
         try {
-            final SendEmailResponse sent = notify.sendEmail(
+            return notify.sendEmail(
                 email.getTemplateId(), email.getEmailAddress(),
                 email.getPersonalisation(), email.getReference()
-            );
-            log.info(
-                "Notify accepted template {} to {} as notification {}",
-                email.getTemplateId(), EmailMask.masked(email.getEmailAddress()), sent.getNotificationId()
             );
         } catch (final NotificationClientException refused) {
             log.error(
                 "Notify refused template {} for reference {}",
                 email.getTemplateId(), email.getReference(), refused
             );
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not send the email.");
+            // The cause carries Notify's status for the metric; the reason the caller sees stays generic.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not send the email.", refused);
         }
     }
 

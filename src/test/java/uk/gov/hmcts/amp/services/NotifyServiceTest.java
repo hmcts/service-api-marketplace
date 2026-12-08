@@ -1,19 +1,22 @@
 package uk.gov.hmcts.amp.services;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.NotifyProperties;
+import uk.gov.hmcts.amp.metrics.DependencyMetrics;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
 import uk.gov.service.notify.NotificationClientApi;
 import uk.gov.service.notify.NotificationClientException;
 import uk.gov.service.notify.SendEmailResponse;
 
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,8 +43,14 @@ class NotifyServiceTest {
     @Mock
     private NotificationClientApi notifyClient;
 
-    @InjectMocks
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     private NotifyService notifyService;
+
+    @BeforeEach
+    void setUp() {
+        notifyService = new NotifyService(config, clientProvider, new DependencyMetrics(registry));
+    }
 
     @Test
     void sending_should_pass_the_template_the_address_and_the_three_personalisations() throws Exception {
@@ -97,6 +106,55 @@ class NotifyServiceTest {
             });
     }
 
+    @Test
+    void sent_email_should_be_timed_as_a_notify_success_under_its_type() throws Exception {
+        givenConfigured();
+        SendEmailResponse accepted = mock(SendEmailResponse.class);
+        when(accepted.getNotificationId()).thenReturn(UUID.randomUUID());
+        when(notifyClient.sendEmail(any(), any(), any(), any())).thenReturn(accepted);
+
+        notifyService.send(request());
+
+        assertThat(timed("success")).isEqualTo(1);
+    }
+
+    @Test
+    void refusal_should_be_timed_with_the_status_notify_gave_rather_than_our_bad_gateway() throws Exception {
+        givenConfigured();
+        when(notifyClient.sendEmail(any(), any(), any(), any())).thenThrow(notifyRefused(400));
+
+        assertThatThrownBy(() -> notifyService.send(request()))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+
+        assertThat(timed("client_error")).isEqualTo(1);
+    }
+
+    @Test
+    void notify_not_answering_should_be_timed_as_an_error() throws Exception {
+        givenConfigured();
+        when(notifyClient.sendEmail(any(), any(), any(), any()))
+            .thenThrow(new NotificationClientException(new SocketTimeoutException("Connect timed out")));
+
+        assertThatThrownBy(() -> notifyService.send(request())).isInstanceOf(ResponseStatusException.class);
+
+        assertThat(timed("error")).isEqualTo(1);
+    }
+
+    @Test
+    void no_api_key_should_not_be_timed_as_a_notify_call() {
+        when(config.configured()).thenReturn(false);
+
+        assertThatThrownBy(() -> notifyService.send(request())).isInstanceOf(ResponseStatusException.class);
+
+        assertThat(registry.find(DependencyMetrics.CALLS).timers()).isEmpty();
+    }
+
+    private double timed(final String outcome) {
+        return registry.get(DependencyMetrics.CALLS).tag("system", "notify")
+            .tag("operation", "production_request_consumer").tag("outcome", outcome).timer().count();
+    }
+
     private void givenConfigured() {
         when(config.configured()).thenReturn(true);
         when(clientProvider.getIfAvailable()).thenReturn(notifyClient);
@@ -105,5 +163,15 @@ class NotifyServiceTest {
     private ProductionRequestConsumerEmail request() {
         return new ProductionRequestConsumerEmail("ada.lovelace@hmcts.net", "Ada Lovelace", "Case Viewer",
             List.of("Court Schedule", "Hearing Results"), "case-viewer");
+    }
+
+    /** Notify's own constructor that carries a status is package-private. */
+    private static NotificationClientException notifyRefused(final int status) {
+        return new NotificationClientException("Notify answered " + status) {
+            @Override
+            public int getHttpResult() {
+                return status;
+            }
+        };
     }
 }

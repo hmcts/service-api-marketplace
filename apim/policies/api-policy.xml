@@ -1,0 +1,76 @@
+<!--
+  Rendered by templatefile() from apis.tf. Modelled on amp-try-it-now's apim/policies/api-policy.xml.
+
+  WHAT IS VALIDATED, AND WHY IT DIFFERS FROM TRY IT NOW. The gateway checks exactly what the
+  backend checks (AdminAuthProperties, EntraTokenDecoder.forCallers), so the two layers cannot
+  disagree about a token:
+
+    * issuer and signing keys from the External ID tenant's ciamlogin.com endpoints, not
+      login.microsoftonline.com. The Marketplace signs people in through an External ID user flow,
+      and those tokens name the ciamlogin issuer.
+    * audience: web-api-marketplace's client ID. The token is the ID token the web app signed the
+      person in with, not an access token for a resource app, so its aud is the web app itself.
+    * an oid claim, which names the person the backend acts for.
+    * no roles claim. Ordinary signed-in people hold no app role. The /admin/** endpoints, the only
+      ones needing amp_admin, are tagged internal and are not published to this gateway at all.
+
+  WHY FOUR OPERATIONS ARE EXEMPT. GET /, /api/health, /catalogue and /catalogue/{shortCode} carry
+  no security requirement in the spec, and the backend's open filter chain (AdminSecurityConfig)
+  answers them without a token - the catalogue is what a person browses before signing in. The
+  exemption is an allow-list on UrlTemplate rather than a deny-list, so an operation added later is
+  protected by default rather than open by accident. UrlTemplate and not Operation.Id: path
+  templates survive the import verbatim, operation ids are APIM's to derive.
+
+  THROUGHPUT. Same limits and keying as Try It Now: per subscription key, falling back to the
+  caller's IP, with the API's name in the counter so it shares no bucket with another API.
+-->
+<policies>
+    <inbound>
+        <set-header name="X-Correlation-Id" exists-action="skip">
+            <value>@(context.RequestId.ToString())</value>
+        </set-header>
+        <choose>
+            <when condition="@(new [] { &quot;/&quot;, &quot;/api/health&quot;, &quot;/catalogue&quot;, &quot;/catalogue/{shortCode}&quot; }.Contains(context.Operation.UrlTemplate))" />
+            <when condition="@(context.Request.Headers.ContainsKey(&quot;Authorization&quot;))">
+                <validate-jwt header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="Your JWT token failed CNP validation! ">
+                    <openid-config url="https://${entra_tenant_id}.ciamlogin.com/${entra_tenant_id}/v2.0/.well-known/openid-configuration" />
+                    <audiences>
+                        <audience>${entra_audience}</audience>
+                    </audiences>
+                    <issuers>
+                        <issuer>https://${entra_tenant_id}.ciamlogin.com/${entra_tenant_id}/v2.0</issuer>
+                    </issuers>
+                    <required-claims>
+                        <claim name="aud" match="any">
+                            <value>${entra_audience}</value>
+                        </claim>
+                        <claim name="oid" />
+                    </required-claims>
+                </validate-jwt>
+            </when>
+            <otherwise>
+                <return-response>
+                    <set-status code="401" reason="Unauthorized" />
+                    <set-header name="Content-Type" exists-action="override">
+                        <value>application/json</value>
+                    </set-header>
+                    <set-body>{"error":"Missing CNP Authorization header."}</set-body>
+                </return-response>
+            </otherwise>
+        </choose>
+        <rate-limit-by-key calls="30" renewal-period="60" counter-key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" />
+        <quota-by-key calls="500" renewal-period="86400" counter-key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" />
+        <base />
+    </inbound>
+    <backend>
+        <limit-concurrency key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" max-count="10">
+            <forward-request />
+        </limit-concurrency>
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>

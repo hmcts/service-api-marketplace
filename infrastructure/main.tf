@@ -135,3 +135,26 @@ resource "azurerm_key_vault_access_policy" "superseded_vault" {
   object_id          = var.jenkins_AAD_objectId
   secret_permissions = ["Get", "List", "Delete"]
 }
+
+# hmcts/external-entra-id copies the Entra app client IDs, secrets and tenant ID into this vault
+# (extra_key_vault_ids) and keeps them in step when it rotates them, for environments with no
+# External ID tenant of their own. Its pipeline identity needs Reader to resolve the vault from
+# another subscription, and the access policy to write the secrets. Recover lets it restore a
+# soft-deleted secret of the same name, since purge protection is on.
+resource "azurerm_role_assignment" "entra_secret_writer_reader" {
+  count = var.entra_secret_writer_object_id == "" ? 0 : 1
+
+  scope                = module.vault.key_vault_id
+  role_definition_name = "Reader"
+  principal_id         = var.entra_secret_writer_object_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_key_vault_access_policy" "entra_secret_writer" {
+  count = var.entra_secret_writer_object_id == "" ? 0 : 1
+
+  key_vault_id       = module.vault.key_vault_id
+  tenant_id          = var.tenant_id
+  object_id          = var.entra_secret_writer_object_id
+  secret_permissions = ["Get", "List", "Set", "Delete", "Recover"]
+}

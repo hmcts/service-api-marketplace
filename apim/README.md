@@ -14,7 +14,7 @@ The reusable workflow derives the state key from the repository name,
 | API | `amp-marketplace`, display name from the spec's `info.title` |
 | Gateway path | `amp/marketplace` |
 | Backend | `https://amp-marketplace.<env>.platform.hmcts.net` (the flux `ingressHost`) |
-| Environments | sbox, aat (approval-gated), demo |
+| Environments | sbox, aat (approval-gated), demo, ithc |
 
 ## What is published
 
@@ -53,9 +53,10 @@ group. Add the id from the error to `imports.tf` and apply again.
 
 1. **A federated credential** on each environment's DTS AMP deploy app for
    `repo:hmcts@22817111/service-api-marketplace@1316962473` (`pull_request` and
-   `ref:refs/heads/master`), in hmcts/azure-github-federation-config, alongside amp-try-it-now's.
+   `ref:refs/heads/master`), in hmcts/azure-github-federation-config, alongside amp-try-it-now's:
+   DTS AMp Sandbox, Staging, Demo and ITHC.
 2. **The `AZURE_*` repository variables**: `AZURE_CLIENT_ID_<ENV>`, `AZURE_SUBSCRIPTION_<ENV>` and
-   `AZURE_SUBSCRIPTION_ID_<ENV>` for SBOX, AAT and DEMO, with the same values amp-try-it-now uses.
+   `AZURE_SUBSCRIPTION_ID_<ENV>` for SBOX, AAT, DEMO and ITHC, with the same values amp-try-it-now uses.
    `TFSTATE_STORAGE_ACCOUNT_NONPROD` is an organisation variable and is inherited.
 3. **Reviewers on the `aat` GitHub environment**, which gates the aat apply.
 

@@ -6,7 +6,7 @@
 #
 #   * it watches the marketplace spec rather than contracts/, because the spec is what is imported.
 #   * there is no apim/prod.tfvars yet, so the prod job below is skipped until one is added. When
-#     it is, a merge to master applies to prod after sbox and demo, with no approval gate.
+#     it is, a merge to master applies to prod after sbox, demo and ithc, with no approval gate.
 #
 # It works in apim/, not infrastructure/: infrastructure/ belongs to the CNP Jenkins pipeline,
 # which runs its own terraform there with a different backend and variable set.

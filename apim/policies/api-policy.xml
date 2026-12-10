@@ -21,11 +21,17 @@
   protected by default rather than open by accident. UrlTemplate and not Operation.Id: path
   templates survive the import verbatim, operation ids are APIM's to derive.
 
+  <base /> FIRST IN INBOUND. The gateway-wide policy holds CORS for the developer portal. Run last,
+  it would only be reached by requests that passed the token check, so a browser's preflight would
+  get this policy's 401 and every 401 or 429 would go back without CORS headers. amp-try-it-now
+  moved it for the same reason (AMP-1606).
+
   THROUGHPUT. Same limits and keying as Try It Now: per subscription key, falling back to the
   caller's IP, with the API's name in the counter so it shares no bucket with another API.
 -->
 <policies>
     <inbound>
+        <base />
         <set-header name="X-Correlation-Id" exists-action="skip">
             <value>@(context.RequestId.ToString())</value>
         </set-header>
@@ -60,7 +66,6 @@
         </choose>
         <rate-limit-by-key calls="30" renewal-period="60" counter-key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" />
         <quota-by-key calls="500" renewal-period="86400" counter-key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" />
-        <base />
     </inbound>
     <backend>
         <limit-concurrency key="@((context.Subscription?.Key ?? context.Request.IpAddress) + &quot;:${counter_key}&quot;)" max-count="10">

@@ -14,7 +14,7 @@ import java.util.UUID;
 @Component
 public class TracingFilter extends OncePerRequestFilter {
 
-    public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
+    public static final String CORRELATION_ID_HEADER = CorrelationId.HEADER;
     public static final String MDC_CORRELATION_ID = CORRELATION_ID_HEADER;
 
     @Override
@@ -42,6 +42,6 @@ public class TracingFilter extends OncePerRequestFilter {
 
     private String getCorrelationId(final HttpServletRequest request) {
         final String inbound = request.getHeader(CORRELATION_ID_HEADER);
-        return inbound == null || inbound.isBlank() ? UUID.randomUUID().toString() : inbound;
+        return CorrelationId.isValid(inbound) ? inbound : UUID.randomUUID().toString();
     }
 }

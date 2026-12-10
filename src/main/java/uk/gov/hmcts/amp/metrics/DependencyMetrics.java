@@ -11,7 +11,6 @@ import uk.gov.service.notify.NotificationClientException;
 
 import java.util.function.Supplier;
 
-/** Times each step of a call to Graph, APIM or GOV.UK Notify, by outcome, so a failing step shows up by name. */
 @Component
 @RequiredArgsConstructor
 public class DependencyMetrics {
@@ -65,7 +64,7 @@ public class DependencyMetrics {
         return status >= CLIENT_ERROR ? "client_error" : ERROR;
     }
 
-    /** The status from Graph, Azure or Notify where there is one, rather than the 502 our exception wraps it in. */
+    // The upstream status rather than the 502 we wrap it in.
     private static Integer statusOf(final Throwable failure) {
         Integer status = null;
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -76,7 +75,7 @@ public class DependencyMetrics {
                 return graph.getResponseStatusCode();
             }
             if (cause instanceof NotificationClientException notify) {
-                // 0 when Notify was not reached at all, such as a timeout: an error, not a status.
+                // 0 when Notify wasn't reached at all, such as a timeout.
                 return notify.getHttpResult() > 0 ? notify.getHttpResult() : null;
             }
             if (cause instanceof ResponseStatusException ours) {

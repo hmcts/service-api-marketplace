@@ -17,13 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Temporary. Fires the production access request email at the signed-in user so the template can
- * be seen while its wording is still changing, without a form or a real request behind it.
- *
- * <p>Goes when POST /production-requests sends the email itself.
- *
- * <p>It only ever sends to the caller's own stored address, never one in the body: an endpoint
- * that emails anywhere on request is a way to send mail from HMCTS's Notify account to strangers.
+ * Temporary, for checking the request email's wording. Sends only to the caller's own stored
+ * address, never one in the body, so it can't be used to email strangers.
  */
 @Slf4j
 @RestController

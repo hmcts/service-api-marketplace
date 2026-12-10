@@ -25,10 +25,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Applications belong to the person who registered them. Everything here resolves
- * the caller to a user first, and nothing crosses between users.
- */
+/** Every call resolves the caller first, so no user can reach another's applications. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -56,10 +53,7 @@ public class ApplicationService {
         return response(requireOwned(users.requireSignedIn(callerObjectId), clientId));
     }
 
-    /**
-     * Entra first, then the row. If the row cannot be written the registration is taken away again,
-     * because an application nobody owns is one nobody can find or delete.
-     */
+    // Undo the registration if the row fails: an application nobody owns can't be found or deleted.
     public ApplicationResponse create(final String callerObjectId, final ApplicationRequest request) {
         final UserEntity user = users.requireSignedIn(callerObjectId);
         final String appname = request.appname();
@@ -126,10 +120,7 @@ public class ApplicationService {
         }
     }
 
-    /**
-     * The role lives on the API's own resource app, and its id is the audience a consumer scopes
-     * on, so both halves come from configuration the environment supplies rather than the caller.
-     */
+    // Taken from configuration, never the caller, as the resource app id is the token audience.
     private ApiGrant grantFor(final String shortCode) {
         final MarketplaceApiEntity api = requireKnownApi(shortCode);
         return new ApiGrant(api.getShortCode(), entra.resourceAppId(api.getShortCode()), api.getRole());
@@ -139,9 +130,6 @@ public class ApplicationService {
         return shortCodes.stream().map(this::grantFor).toList();
     }
 
-    /**
-     * The subscription is gone from APIM, so the row claiming the application has it must go too.
-     */
     public void forgetApi(final String subscriptionName) {
         applicationApis.findBySubscriptionName(subscriptionName)
             .ifPresent(applicationApis::delete);
@@ -161,11 +149,7 @@ public class ApplicationService {
         registrations.revokeApiAccess(clientId, grant.resourceAppId(), grant.role());
     }
 
-    /**
-     * Entra is asked first and the row follows. If the row cannot be written the caller still has a
-     * working secret, so the response is the one that matters and the stale hint is corrected on the
-     * next read.
-     */
+    // A failed row write still returns the new secret; the stale hint is corrected on the next read.
     public ApplicationResponse regenerateSecret(final String callerObjectId, final String clientId) {
         final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
         final AppRegistration regenerated =
@@ -188,10 +172,7 @@ public class ApplicationService {
         log.info("Deleted application {} for userId {}", clientId, application.getUser().getId());
     }
 
-    /**
-     * A subscription key outlives the application it was issued for: the row goes with the
-     * application but APIM holds the key, and it keeps opening the gateway.
-     */
+    // Revoke the keys too: they outlive the application and would keep opening the gateway.
     private void revokeKeys(final String callerObjectId, final ApplicationEntity application) {
         applicationApis.findByApplicationId(application.getId()).forEach(subscribed -> {
             try {
@@ -205,7 +186,7 @@ public class ApplicationService {
         });
     }
 
-    /** Entra having already lost the registration is the state we want, not a reason to stop. */
+    // Already gone from Entra is the state we want, not a failure.
     private void forgetInEntra(final String clientId) {
         try {
             registrations.delete(clientId);
@@ -252,9 +233,7 @@ public class ApplicationService {
         return ApplicationResponse.from(entra.tenantId(), application);
     }
 
-    /**
-     * 404 rather than 403: a 403 would confirm the application exists and belongs to somebody.
-     */
+    // 404 not 403, so the response doesn't confirm someone else's application exists.
     private ApplicationEntity requireOwned(final UserEntity user, final String clientId) {
         return applications.findByClientId(clientId)
             .filter(application -> application.getUser().getId().equals(user.getId()))

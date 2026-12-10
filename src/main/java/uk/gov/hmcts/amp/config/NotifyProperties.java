@@ -10,11 +10,7 @@ public record NotifyProperties(String apiKey, String baseUrl, List<String> revie
 
     private static final String PRODUCTION = "PROD";
 
-    /**
-     * Outside production the review and team emails go to whoever made the request, so the
-     * templates can be exercised without troubling the real inboxes. Anything that is not
-     * production redirects, so an environment that never names itself cannot reach them.
-     */
+    // Anything not named production redirects, so an unnamed environment can't reach real inboxes.
     public boolean redirectingToRequester() {
         return !PRODUCTION.equalsIgnoreCase(environmentName);
     }
@@ -27,7 +23,6 @@ public record NotifyProperties(String apiKey, String baseUrl, List<String> revie
         return inboxes(reviewInboxes);
     }
 
-    /** The API Marketplace Team, who are told a request arrived rather than asked to decide it. */
     public List<String> ampTeam() {
         return inboxes(ampTeamInboxes);
     }

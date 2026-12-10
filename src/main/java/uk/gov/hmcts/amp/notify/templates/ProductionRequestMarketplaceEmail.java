@@ -14,10 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Tells the API Marketplace Team that a request has arrived. It carries no triage answers: the
- * Data Access Team decide the outcome, and this is the team's prompt to expect one.
- */
+/** Carries no triage answers, as another team decides the outcome. */
 @Getter
 @RequiredArgsConstructor
 public class ProductionRequestMarketplaceEmail implements NotifyEmail {

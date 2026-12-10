@@ -16,11 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
-/**
- * A refusal on an admin path is decided by the filter chain, which returns before any controller
- * runs, so {@link AuditInterceptor} never sees it. Without this, the only admin requests on record
- * would be the ones that succeeded.
- */
+/** Refusals happen before any controller runs, so they're audited here or not at all. */
 @Slf4j
 @Component
 @RequiredArgsConstructor

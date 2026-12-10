@@ -2,7 +2,6 @@ package uk.gov.hmcts.amp.domain;
 
 import uk.gov.hmcts.amp.entity.MarketplaceApiEntity;
 
-/** One API, with everything held about it. */
 public record CatalogueDetail(String shortCode, String title, String summary, String team,
                               String domain, String platform, Boolean subscribable,
                               String catalogueName, String description, String docsUrl,
@@ -22,10 +21,7 @@ public record CatalogueDetail(String shortCode, String title, String summary, St
             resourceAppId, api.getRole());
     }
 
-    /**
-     * The Try It Now API's page, where a consumer runs the operations with their sandbox credentials.
-     * Absent where either half is unset, rather than a link to the portal's front page.
-     */
+    // Absent when either half is unset, rather than a link to the portal's front page.
     private static String portalPage(final String tryItNowApi, final String portalUrl) {
         if (tryItNowApi == null || tryItNowApi.isBlank() || portalUrl == null || portalUrl.isBlank()) {
             return null;

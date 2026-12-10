@@ -1,15 +1,13 @@
 server:
   port: 8080
   shutdown: "graceful"
-  # Behind the ingress every request arrives from the proxy; this makes the client address the real
-  # one, which the sign-in rate limit is keyed on.
+  # The sign-in rate limit is keyed on the real client address, not the proxy's.
   forward-headers-strategy: native
 
 management:
   endpoint:
     health:
-      # Component statuses only: the smoke test checks db is UP, but the database type, disk path
-      # and free space are nobody else's business
+      # Statuses only: the database type, disk path and free space aren't public.
       show-components: "always"
       show-details: "never"
       group:
@@ -40,13 +38,12 @@ spring:
       maximumPoolSize: 2
   flyway:
     enabled: true
-    # Wait for the database at startup (environment start, failover, maintenance) rather than
-    # fail and be restarted. Backoff doubles from 1s up to the interval: about 2-3 minutes in all.
+    # Wait for the database at startup rather than fail and be restarted: about 2-3 minutes in all.
     connect-retries: 8
     connect-retries-interval: 10s
     locations: classpath:db/migration
     baseline-on-migrate: true
-    # missing: AAT records migrations from old PR previews that never reached master.
+    # missing: old PR previews left migrations that never reached master.
     # future: an older image can start against a database a newer one has migrated.
     ignore-migration-patterns: "*:missing,*:future"
 
@@ -56,11 +53,7 @@ apim:
   resource-group: ${APIM_RESOURCE_GROUP:rg-sps-platform-sbox}
   service-name: ${APIM_SERVICE_NAME:sps-api-mgmt-sbox}
   portal-url: ${DEVELOPER_PORTAL_URL:https://amp-portal.sandbox.api.hmcts.net}
-  # The Try It Now API each catalogue entry links to in the developer portal, as APIM names it
-  # (amp-try-it-now apim/*.tfvars). Not apim_api_name, which is the real API and is only used to
-  # read the description. Every environment names them try-it-now-<short code> (amp-try-it-now
-  # renamed sandbox's slc from try-slc's try-it-now---public-api). Blank publishes the API without
-  # a portal link.
+  # The Try It Now API each catalogue entry links to; blank publishes it without a portal link.
   try-it-now-apis:
     slc: ${APIM_TRY_IT_NOW_API_SLC:try-it-now-slc}
     rcc: ${APIM_TRY_IT_NOW_API_RCC:try-it-now-rcc}
@@ -80,9 +73,7 @@ entra:
   max-attempts: ${ENTRA_MAX_ATTEMPTS:20}
   retry-delay-millis: ${ENTRA_RETRY_DELAY_MILLIS:500}
   tenant-id: ${ENTRA_TENANT_ID:d44f885c-4fac-47bf-afde-d7d861ec4d7b}
-  # One resource app per API, per environment. The app id is the audience a consumer scopes on,
-  # so it is published rather than kept secret, and it belongs in the chart not the vault. Blank
-  # refuses a grant for that API with a 503 rather than stopping the pod.
+  # The app id is a token audience, so it's public config, not a secret. Blank refuses grants with a 503.
   resource-app-ids:
     slc: ${ENTRA_RESOURCE_APP_ID_SLC:c4c8974c-2800-4fe6-964f-dcd4c0820507}
     rcc: ${ENTRA_RESOURCE_APP_ID_RCC:97c20454-55c1-45b0-88cd-268db572f615}
@@ -98,13 +89,11 @@ admin:
     tenant-id: ${ENTRA_TENANT_ID:}
     audience: ${ADMIN_AUTH_AUDIENCE:}
     role: ${ADMIN_AUTH_ROLE:amp_admin}
-    # Unset everywhere real: the issuer and signing keys are derived from the tenant. The stack
-    # journeys set them to the Entra mock, so the admin pages are tested end to end there.
+    # Unset in real environments, where the tenant decides them; set only to point at a mock.
     issuer-override: ${ADMIN_AUTH_ISSUER:}
     jwk-set-uri-override: ${ADMIN_AUTH_JWK_SET_URI:}
 
-# Local only: fakes Entra registration and APIM subscription keys in memory (LocalBypassConfig).
-# Never set ENTRA_BYPASS in a chart.
+# Local only: fakes Entra registrations and APIM keys in memory. Never set it in a deployed environment.
 local-bypass:
   enabled: ${ENTRA_BYPASS:false}
 

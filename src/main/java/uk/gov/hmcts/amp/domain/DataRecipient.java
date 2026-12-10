@@ -2,7 +2,6 @@ package uk.gov.hmcts.amp.domain;
 
 import java.util.List;
 
-/** Who will have access to, or receive, the data. A request can name several at once. */
 public enum DataRecipient implements Answer {
 
     OWN_TEAM("own-team", "Me/my immediate team only"),

@@ -15,10 +15,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
 
-/**
- * Recording a decision issues nothing: client ids, secrets and subscription keys are still
- * created by hand afterwards. Nobody is told either, until the requester is emailed.
- */
+/** Recording a decision issues nothing: credentials are still created by hand. */
 @Slf4j
 @Service
 @RequiredArgsConstructor

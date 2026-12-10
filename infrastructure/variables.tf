@@ -109,8 +109,3 @@ variable "alert_limit_reached" {
   description = "Create the App Insights daily cap alert as a log search alert, where the subscription has used its 100 activity log alerts"
   default     = false
 }
-
-variable "entra_secret_writer_object_id" {
-  description = "Object ID of the hmcts/external-entra-id pipeline identity that writes Entra app secrets into this vault. Empty means none."
-  default     = ""
-}

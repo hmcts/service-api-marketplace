@@ -10,7 +10,3 @@ apim_service_name    = "sps-api-mgmt-ithc"
 
 # DCD-CNP-QA already has 89 of its 100 activity log alerts.
 alert_limit_reached = true
-
-# hmcts/external-entra-id writes the stg tenant's AMP Entra app secrets into this environment's
-# vault, as ITHC has no External ID tenant of its own.
-entra_secret_writer_object_id = "29010ba7-831f-4ecb-8b20-0bd6dac50322" # DTS-SPS-STG-WIF-mi

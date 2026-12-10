@@ -10,3 +10,6 @@ apim_service_name    = "sps-api-mgmt-ithc"
 
 # DCD-CNP-QA already has 89 of its 100 activity log alerts.
 alert_limit_reached = true
+
+pgsql_version = "18"
+pgsql_sku     = "GP_Standard_D2ds_v5"

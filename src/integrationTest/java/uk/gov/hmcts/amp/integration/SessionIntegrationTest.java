@@ -102,8 +102,7 @@ class SessionIntegrationTest {
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
 
-        // Same row, so the applications it owns and the amp-userNNN prefix they are checked
-        // against stay reachable. A second row would strand them.
+        // Same row, so its applications and their amp-userNNN prefix stay reachable.
         assertThat(JsonPath.<Integer>read(after, "$.id"))
             .isEqualTo(JsonPath.<Integer>read(before, "$.id"));
         assertThat(JsonPath.<String>read(after, "$.userReference"))

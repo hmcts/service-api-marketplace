@@ -19,8 +19,7 @@ resource "azurerm_monitor_action_group" "slack" {
 }
 
 locals {
-  # Outside prod the platform shuts AKS down from 20:00 to 06:30 and at weekends, so an app that is down then
-  # is expected. 07:00 to 19:00 UTC, Monday to Friday, sits inside cluster hours in both GMT and BST.
+  # Non-prod clusters stop overnight and at weekends; 07:00-19:00 UTC weekdays is inside cluster hours all year
   cluster_hours = var.alert_only_in_cluster_hours ? "| where dayofweek(now()) between (1d .. 5d) and hourofday(now()) between (7 .. 18)" : ""
 
   web_host          = var.env == "prod" ? "amp-marketplace-web.platform.hmcts.net" : "amp-marketplace-web.${var.env}.platform.hmcts.net"
@@ -70,8 +69,7 @@ locals {
     }
   }
 
-  # Fires for each app that has sent nothing in 15 minutes: its metrics report every minute whether or not
-  # anyone is using it, so silence means it is down.
+  # Metrics report every minute regardless of traffic, so 15 minutes of silence means down
   telemetry_alerts = {
     no-telemetry = {
       description = "The web or the service has sent no telemetry for 15 minutes."

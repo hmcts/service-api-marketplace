@@ -12,11 +12,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * The enums carry the wording a reviewer reads, and the request record validates against the same
- * values. These pin the two together: an answer added to one without the other fails here rather
- * than reaching a reviewer as a blank line.
- */
+/** An answer added to the enum or the record but not both fails here, not as a blank line in an email. */
 class AnswerTest {
 
     private static Stream<Answer[]> everyAnswer() {

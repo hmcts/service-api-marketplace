@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NotifyEmailTest {
 
-    // These names are metric tags the dashboards filter on, so a renamed class must not change them unnoticed.
+    // Metric tags, so renaming a class must not change them unnoticed.
     @ParameterizedTest
     @CsvSource({
         "ProductionRequestConsumerEmail, production_request_consumer",

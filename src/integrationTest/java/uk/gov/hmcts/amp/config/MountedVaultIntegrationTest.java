@@ -10,11 +10,7 @@ import uk.gov.hmcts.amp.integration.TestContainersInitialise;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The chart mounts each vault at /mnt/secrets/&lt;vault&gt;/ and the name differs per environment, so
- * application.yaml imports them by wildcard. Naming them instead reads only the ones listed, and
- * says nothing about the rest: the secret never arrives and the request needing it fails far away.
- */
+/** Vault names differ per environment, so they're imported by wildcard; naming them silently drops the rest. */
 @SpringBootTest(properties = "spring.config.import=optional:configtree:src/integrationTest/resources/vaults/*/")
 @ContextConfiguration(initializers = TestContainersInitialise.class)
 class MountedVaultIntegrationTest {
@@ -22,8 +18,7 @@ class MountedVaultIntegrationTest {
     @Autowired
     private EntraProperties entraProperties;
 
-    // Two halves. This one proves the application asks for the wildcard, which is the thing that
-    // regressed; the one below proves the wildcard does what we think on this Spring Boot version.
+    // This half proves the wildcard is asked for; the next proves it works on this Spring Boot version.
     @Test
     void the_application_should_import_whatever_is_mounted_rather_than_a_list() throws Exception {
         final String yaml = Files.readString(Path.of("src/main/resources/application.yaml"));

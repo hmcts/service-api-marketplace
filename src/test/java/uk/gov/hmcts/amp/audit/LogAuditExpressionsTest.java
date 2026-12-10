@@ -32,12 +32,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Every @LogAudit expression is only text to the compiler and is evaluated after the action has run, so a
- * mistake would only show as an audit line without its target. These tests read every expression in the
- * service and fail the build if one does not parse, names a variable the method does not have, or reads a
- * property or method its type does not have.
- */
+/** The compiler never checks @LogAudit expressions, so a mistake only shows as an audit line without its target. */
 class LogAuditExpressionsTest {
 
     private static final SpelExpressionParser PARSER = new SpelExpressionParser();

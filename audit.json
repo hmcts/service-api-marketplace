@@ -114,22 +114,6 @@
   {
     "task": "OWASP Zaproxy",
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/users_GET",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/users Method: GET",
-    "severity": 1,
-    "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
-  },
-  {
-    "task": "OWASP Zaproxy",
-    "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/users/7c1d9f2e-4b58-4a31-9f0c-2e6d8a1b3c44_GET",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/users/7c1d9f2e-4b58-4a31-9f0c-2e6d8a1b3c44 Method: GET",
-    "severity": 1,
-    "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
-  },
-  {
-    "task": "OWASP Zaproxy",
-    "appname": "https://amp-marketplace.aat.platform.hmcts.net",
     "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/applications_GET",
     "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/applications Method: GET",
     "severity": 1,
@@ -204,14 +188,6 @@
     "appname": "https://amp-marketplace.aat.platform.hmcts.net",
     "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345_DELETE",
     "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/production-requests/AMP-ABCD2345 Method: DELETE",
-    "severity": 1,
-    "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
-  },
-  {
-    "task": "OWASP Zaproxy",
-    "appname": "https://amp-marketplace.aat.platform.hmcts.net",
-    "fingerprint": "10049_Non-Storable Content_https://amp-marketplace.aat.platform.hmcts.net/products_GET",
-    "source": "URI: https://amp-marketplace.aat.platform.hmcts.net/products Method: GET",
     "severity": 1,
     "detail": "Non-Storable Content. Accepted: every response is Cache-Control no-store on purpose"
   },

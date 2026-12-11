@@ -3,15 +3,11 @@ package uk.gov.hmcts.amp.domain;
 import java.util.Locale;
 import java.util.Map;
 
-/** An email Notify can send: which template, to whom, and what to fill it with. */
 public interface NotifyEmail {
 
     String getTemplateId();
 
-    /**
-     * A fixed name for this kind of email, used as a metric tag: never an address, reference or template ID.
-     * Taken from the class name, so ProductionRequestPanelEmail is production_request_panel.
-     */
+    // A metric tag, so never an address, reference or template id.
     default String getMetricName() {
         return getClass().getSimpleName()
             .replaceFirst("Email$", "")

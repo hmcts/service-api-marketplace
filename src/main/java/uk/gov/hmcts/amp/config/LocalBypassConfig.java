@@ -14,11 +14,7 @@ import uk.gov.hmcts.amp.services.LocalApimSubscriptionKeyService;
 import uk.gov.hmcts.amp.services.LocalEntraAppRegistrationService;
 import uk.gov.hmcts.amp.services.UserService;
 
-/**
- * ENTRA_BYPASS=true, for running locally without the onboarding secret or an Azure login: Entra and
- * API Management are replaced by in-memory stand-ins that make up client ids, secrets and keys.
- * Never set it in a chart. Nothing it issues works against the real gateway.
- */
+/** Local only: nothing it issues works against the real gateway. */
 @Slf4j
 @Configuration
 @ConditionalOnProperty(name = "local-bypass.enabled", havingValue = "true")

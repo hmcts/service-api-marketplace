@@ -17,11 +17,7 @@ import uk.gov.hmcts.amp.audit.AdminAccessDeniedHandler;
 import java.time.Duration;
 import java.util.Collection;
 
-/**
- * A caller of {@code /admin/**} must present a token this service verified itself - signature,
- * issuer and audience - carrying the {@code amp_admin} app role in its {@code roles} claim.
- * The role is assigned to people in Entra.
- */
+/** Admin callers need a token this service verified itself, carrying the admin app role. */
 @Slf4j
 @Configuration
 @EnableConfigurationProperties(AdminAuthProperties.class)
@@ -39,14 +35,13 @@ public class AdminSecurityConfig {
 
     @Bean
     @Order(1)
-    // S4502 is the CSRF rule; see the exemption below for why it does not apply here.
     @SuppressWarnings("java:S4502")
     public SecurityFilterChain adminFilterChain(final HttpSecurity http,
                                                 final AdminAuthProperties admin,
                                                 final EntraTokenDecoder tokens,
                                                 final AdminAccessDeniedHandler accessDenied) throws Exception {
         http.securityMatcher(ADMIN_PATHS)
-            // Exempt because this is a stateless API: nothing here reads a cookie or a session.
+            // Stateless API: no cookie or session for a forged request to ride on.
             .csrf(csrf -> csrf.ignoringRequestMatchers(ADMIN_PATHS))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
@@ -68,15 +63,14 @@ public class AdminSecurityConfig {
 
     @Bean
     @Order(2)
-    // S4502 is the CSRF rule; see the exemption below for why it does not apply here.
     @SuppressWarnings("java:S4502")
     public SecurityFilterChain consumerFilterChain(final HttpSecurity http,
                                                    final AdminAuthProperties admin,
                                                    final EntraTokenDecoder tokens) throws Exception {
         http.securityMatcher(SIGNED_IN_PATHS)
-            // Disabled because this is a stateless API: nothing here reads a cookie or a session.
+            // Stateless API: no cookie or session for a forged request to ride on.
             .csrf(csrf -> csrf.disable())
-            // SecurityHeadersFilter already sets these on every response, error responses included.
+            // Already set on every response, error responses included.
             .headers(headers -> headers.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(request -> request.anyRequest().authenticated())
@@ -94,21 +88,18 @@ public class AdminSecurityConfig {
 
     @Bean
     @Order(3)
-    // S4502 is the CSRF rule; see the exemption below for why it does not apply here.
     @SuppressWarnings("java:S4502")
     public SecurityFilterChain openFilterChain(final HttpSecurity http) {
         return http
-            // Disabled because this is a stateless API: nothing here reads a cookie or a session.
+            // Stateless API: no cookie or session for a forged request to ride on.
             .csrf(csrf -> csrf.disable())
-            // SecurityHeadersFilter already sets these on every response, error responses included.
+            // Already set on every response, error responses included.
             .headers(headers -> headers.disable())
             .authorizeHttpRequests(request -> request.anyRequest().permitAll())
             .build();
     }
 
-    /**
-     * Entra puts app roles in {@code roles}; Spring reads {@code scope} unless told otherwise.
-     */
+    // Entra puts app roles in roles; Spring reads scope unless told otherwise.
     private static JwtAuthenticationConverter roleConverter() {
         final JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("roles");

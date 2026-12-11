@@ -14,27 +14,19 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Reads an API's published OpenAPI document from the developer portal. The portal serves it to
- * anyone, where the same text through ARM costs an Azure identity and a role on the instance.
- */
+/** Read from the portal, which needs no Azure identity or role, unlike ARM. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeveloperPortalClient {
 
     private static final String API_VERSION = "2022-04-01-preview";
-    // The link comes back with the filename in rscd quoted but not escaped, and a quote is
-    // not legal in a query. curl tolerates it; URI.create does not.
+    // The link's rscd filename has an unescaped quote, which URI.create rejects.
     private static final Pattern ILLEGAL_IN_QUERY = Pattern.compile("[\"<>\\\\^`{|}\\s]");
 
     private final RestClient developerPortal;
 
-    /**
-     * Null where the specification carries no description, which is a specification nobody has
-     * written text into yet. Throws only where the specification itself could not be fetched,
-     * because that is the portal or the registration being wrong rather than merely empty.
-     */
+    // Null when there's no description; throws only when the document can't be fetched.
     public String description(final String apimApiName) {
         if (apimApiName == null || apimApiName.isBlank()) {
             throw unavailable(apimApiName, "it has no API Management name recorded", null);
@@ -42,10 +34,7 @@ public class DeveloperPortalClient {
         return descriptionIn(specification(apimApiName)).orElse(null);
     }
 
-    /**
-     * Two calls: the portal answers with a short-lived link to the document in blob storage
-     * rather than with the document itself.
-     */
+    // Two calls: the portal answers with a short-lived link, not the document.
     private String specification(final String apimApiName) {
         try {
             final String response = developerPortal.get()

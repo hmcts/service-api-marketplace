@@ -31,13 +31,13 @@ public class UserService {
     private final UserRepository userRepository;
     private final ClockService clockService;
 
-    /** 404 rather than 401: the caller is signed in to Entra, it is this service that has no row for them. */
+    // 404 not 401: the caller is signed in; this service just has no row for them.
     public UserEntity requireSignedIn(final String callerObjectId) {
         return userRepository.findByEntraObjectId(callerObjectId.trim().toLowerCase(Locale.UK))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sign in again."));
     }
 
-    /** Everything a user owns in Entra and APIM is named from here, so one person's things sort together. */
+    // One prefix per person, so their things sort together.
     public static String namePrefix(final UserEntity user) {
         return String.format("amp-user%03d-", user.getId());
     }
@@ -70,9 +70,7 @@ public class UserService {
         final LocalDateTime now = LocalDateTime.ofInstant(clockService.now(), ZoneOffset.UTC);
         final String email = request.email().trim().toLowerCase(Locale.UK);
 
-        // The email address is the person. An Entra account deleted and recreated comes back
-        // with a new object id, and the row it left behind owns the applications, the
-        // subscription names and the amp-userNNN prefix they are checked against.
+        // Match on email: a recreated Entra account gets a new object id but owns the old row's things.
         final UserEntity user = userRepository.findByEmail(email).orElseGet(() -> newUser(oid, now));
         if (!UserEntity.ACTIVE.equals(user.getStatus())) {
             log.warn("Entra sign in refused for userId {}, which is not active", user.getId());
@@ -91,7 +89,6 @@ public class UserService {
         return UserResponse.from(saved);
     }
 
-    /** Either identifier, because debugging starts from whichever one you happen to be holding. */
     private UserEntity find(final String userId) {
         final String wanted = userId.trim();
         return (ROW_ID.matcher(wanted).matches()

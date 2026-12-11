@@ -14,7 +14,6 @@ public record ApimProperties(String tenantId, String subscriptionId, String reso
         return subscriptionId != null && !subscriptionId.isBlank() && !UNSET.equals(subscriptionId);
     }
 
-    /** The Try It Now API's name in APIM for a short code, or null where none is configured. */
     public String tryItNowApi(final String shortCode) {
         final String name = tryItNowApis == null ? null : tryItNowApis.get(shortCode);
         return name == null || name.isBlank() ? null : name;

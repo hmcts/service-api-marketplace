@@ -63,8 +63,7 @@ public interface NotifyMapper {
     ProductionRequestMarketplaceEmail toMarketplaceEmail(ProductionRequestEntity request, UserEntity user,
                                           List<String> apis, String inbox);
 
-    // Without these MapStruct reaches for Enum.valueOf, which is named after the Java constant
-    // and so rejects every slug we actually store: valueOf("other-government") throws.
+    // Enum.valueOf would reject every stored slug, such as "other-government".
     default CallVolume callVolume(final String slug) {
         return CallVolume.fromSlug(slug);
     }

@@ -46,7 +46,7 @@ public record ProductionAccessRequest(
     @Size(max = 2000, message = "Data combined description must be 2000 characters or fewer.")
     String dataCombinedDescription) {
 
-    // Each pattern is the enum's own slugs. AnswerTest fails if the two ever drift apart.
+    // Each pattern lists the enum's own slugs.
     public static final String CALL_VOLUMES = "low|medium|high";
     public static final String ORGANISATION_TYPES = "hmcts|moj|other-government|external";
     public static final String DATA_RECIPIENTS =

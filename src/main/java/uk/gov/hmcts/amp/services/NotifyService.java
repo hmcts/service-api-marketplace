@@ -17,7 +17,6 @@ import uk.gov.service.notify.SendEmailResponse;
 import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GOV_NOTIFY;
 
 
-/** Email through GOV.UK Notify. */
 @Slf4j
 @Service
 @RequiredArgsConstructor

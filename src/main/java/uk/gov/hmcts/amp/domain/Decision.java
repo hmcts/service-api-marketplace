@@ -2,7 +2,6 @@ package uk.gov.hmcts.amp.domain;
 
 import java.util.Arrays;
 
-/** The constant is the status stored on the request, so a stored status names one of these. */
 public enum Decision {
 
     IN_REVIEW("In review", false),

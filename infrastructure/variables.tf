@@ -39,6 +39,13 @@ variable "pgsql_sku" {
   default = "GP_Standard_D2s_v3"
 }
 
+# Overrides the server's base name (the module appends -{env}). Only for an environment whose
+# server has to be replaced: the module creates the new server before destroying the old one,
+# so the two must not share a name.
+variable "pgsql_name" {
+  default = ""
+}
+
 variable "pgsql_version" {
   default = "16"
 }

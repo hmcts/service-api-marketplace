@@ -45,7 +45,7 @@ module "postgresql_flexible" {
   source                    = "git@github.com:hmcts/terraform-module-postgresql-flexible?ref=master"
   env                       = var.env
   product                   = var.product
-  name                      = "${var.product}-flexible"
+  name                      = var.pgsql_name != "" ? var.pgsql_name : "${var.product}-flexible"
   component                 = var.component
   business_area             = "CFT"
   location                  = var.location

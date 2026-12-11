@@ -12,8 +12,9 @@ apim_service_name    = "sps-api-mgmt-prod"
 log_analytics_retention_days = 90
 log_analytics_daily_quota_gb = 5
 
-service_alerts_enabled     = true
-no_telemetry_alert_enabled = true
+# health check and the no-telemetry alert would fire every 15 minutes. Turn back on at go-live.
+service_alerts_enabled     = false
+no_telemetry_alert_enabled = false
 
 pgsql_version = "18"
 pgsql_sku     = "GP_Standard_D2ds_v5"

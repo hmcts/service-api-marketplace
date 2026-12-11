@@ -11,17 +11,45 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 
 class TracingFilterTest {
 
+    private static final String INBOUND_ID = "inbound.correlation_id-0123456789AB";
+
     private final TracingFilter filter = new TracingFilter();
 
     @Test
     void filtering_request_with_correlation_id_should_propagate_it_to_response() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        request.addHeader("X-Correlation-Id", "test-correlation-id");
+        request.addHeader("X-Correlation-Id", INBOUND_ID);
 
         filter.doFilterInternal(request, response, (req, res) -> { });
 
-        assertThat(response.getHeader("X-Correlation-Id")).isEqualTo("test-correlation-id");
+        assertThat(response.getHeader("X-Correlation-Id")).isEqualTo(INBOUND_ID);
+    }
+
+    @Test
+    void filtering_request_with_too_short_correlation_id_should_generate_a_uuid() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addHeader("X-Correlation-Id", "too-short");
+
+        filter.doFilterInternal(request, response, (req, res) -> { });
+
+        String correlationId = response.getHeader("X-Correlation-Id");
+        assertThat(correlationId).isNotNull();
+        assertThatNoException().isThrownBy(() -> UUID.fromString(correlationId));
+    }
+
+    @Test
+    void filtering_request_with_spaces_in_correlation_id_should_generate_a_uuid() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addHeader("X-Correlation-Id", "has spaces but is long enough to pass");
+
+        filter.doFilterInternal(request, response, (req, res) -> { });
+
+        String correlationId = response.getHeader("X-Correlation-Id");
+        assertThat(correlationId).isNotNull();
+        assertThatNoException().isThrownBy(() -> UUID.fromString(correlationId));
     }
 
     @Test

@@ -12,6 +12,8 @@ import uk.gov.hmcts.amp.mappers.ResponseMapperImpl;
 import uk.gov.hmcts.amp.domain.ApiAccess;
 import uk.gov.hmcts.amp.domain.ApplicationRequest;
 import uk.gov.hmcts.amp.domain.ApplicationResponse;
+import uk.gov.hmcts.amp.openapi.model.Application;
+import uk.gov.hmcts.amp.domain.SubscribedApiResponse;
 import uk.gov.hmcts.amp.services.ApplicationService;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 
@@ -46,13 +48,32 @@ class ApplicationControllerTest {
     }
 
     private final ApplicationResponse response = new ApplicationResponse(1L, CLIENT_ID, "a-tenant", "Case Viewer",
-        "case-viewer", "the", LocalDateTime.of(2028, 10, 15, 12, 0), LocalDateTime.of(2026, 10, 15, 12, 0), null);
+        "case-viewer", "the", LocalDateTime.of(2028, 10, 15, 12, 0), LocalDateTime.of(2026, 10, 15, 12, 0),
+        List.of(new SubscribedApiResponse("slc", "Scheduling and Listing", "cp-crime-schedulingandlisting",
+            "amp-user001-case-viewer-slc", LocalDateTime.of(2026, 10, 15, 12, 1))),
+        true, null);
 
     @Test
     void listing_should_return_what_the_service_found_for_that_user() {
         when(applications.list(OID)).thenReturn(List.of(response));
 
         assertThat(controller.listApplications()).containsExactly(mapper.toApplication(response));
+    }
+
+    @Test
+    void listing_should_carry_each_applications_apis_and_whether_access_is_set_up() {
+        when(applications.list(OID)).thenReturn(List.of(response));
+
+        Application listed = controller.listApplications().getFirst();
+
+        assertThat(listed.getAccessGranted()).isTrue();
+        assertThat(listed.getApis()).singleElement().satisfies(api -> {
+            assertThat(api.getShortCode()).isEqualTo("slc");
+            assertThat(api.getTitle()).isEqualTo("Scheduling and Listing");
+            assertThat(api.getProductId()).isEqualTo("cp-crime-schedulingandlisting");
+            assertThat(api.getSubscriptionName()).isEqualTo("amp-user001-case-viewer-slc");
+            assertThat(api.getSubscribedAt()).isEqualTo(LocalDateTime.of(2026, 10, 15, 12, 1));
+        });
     }
 
     @Test

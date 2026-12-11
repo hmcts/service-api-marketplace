@@ -34,6 +34,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -199,6 +200,103 @@ class ApplicationServiceTest {
 
         // The caller names the API; the audience and the role are ours to decide.
         verify(registrations).grantApiAccess(CLIENT_ID, RESOURCE_APP_ID, "app.read");
+    }
+
+    @Test
+    void reading_should_list_the_subscribed_apis_in_the_order_they_were_subscribed() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        when(apis.findAll()).thenReturn(List.of(titled("slc", "Scheduling and Listing")));
+        when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
+            .thenReturn(List.of(subscribed("slc", null), subscribed("pcd", null)));
+
+        ApplicationResponse read = service.get(OID, CLIENT_ID);
+
+        assertThat(read.apis()).extracting("shortCode", "title", "productId", "subscriptionName")
+            .containsExactly(
+                tuple("slc", "Scheduling and Listing", "product-slc", "amp-user001-case-viewer-slc"),
+                tuple("pcd", "pcd", "product-pcd", "amp-user001-case-viewer-pcd"));
+        assertThat(read.apis().getFirst().subscribedAt()).isEqualTo(LocalDateTime.of(2026, 10, 15, 12, 0));
+    }
+
+    @Test
+    void access_should_count_as_granted_only_once_every_subscribed_api_has_its_role() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByUserIdOrderByCreatedAtAsc(1L)).thenReturn(List.of(owned(user)));
+        LocalDateTime granted = LocalDateTime.of(2026, 10, 15, 12, 5);
+
+        when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
+            .thenReturn(List.of(subscribed("slc", granted), subscribed("pcd", null)));
+        assertThat(service.list(OID)).singleElement().extracting("accessGranted").isEqualTo(false);
+
+        when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
+            .thenReturn(List.of(subscribed("slc", granted), subscribed("pcd", granted)));
+        assertThat(service.list(OID)).singleElement().extracting("accessGranted").isEqualTo(true);
+    }
+
+    @Test
+    void granting_access_should_record_when_the_role_was_granted() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
+        when(clockService.now()).thenReturn(NOW);
+        ApplicationApiEntity row = subscribed("slc", null);
+        when(applicationApis.findByApplicationIdAndShortCode(10L, "slc")).thenReturn(Optional.of(row));
+
+        service.grantAccess(OID, CLIENT_ID, "slc");
+
+        assertThat(row.getRoleGrantedAt()).isEqualTo(LocalDateTime.of(2026, 10, 15, 12, 0));
+        verify(applicationApis).save(row);
+    }
+
+    @Test
+    void revoking_access_should_clear_when_the_role_was_granted() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
+        ApplicationApiEntity row = subscribed("slc", LocalDateTime.of(2026, 10, 15, 12, 5));
+        when(applicationApis.findByApplicationIdAndShortCode(10L, "slc")).thenReturn(Optional.of(row));
+
+        service.revokeAccess(OID, CLIENT_ID, "slc");
+
+        assertThat(row.getRoleGrantedAt()).isNull();
+        verify(applicationApis).save(row);
+    }
+
+    @Test
+    void granting_access_should_succeed_when_the_role_is_held_but_its_row_cannot_be_written() {
+        UserEntity user = signedIn();
+        when(users.requireSignedIn(OID)).thenReturn(user);
+        when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
+        when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
+        when(clockService.now()).thenReturn(NOW);
+        when(applicationApis.findByApplicationIdAndShortCode(10L, "slc"))
+            .thenReturn(Optional.of(subscribed("slc", null)));
+        doThrow(new IllegalStateException("database unavailable")).when(applicationApis).save(any());
+
+        service.grantAccess(OID, CLIENT_ID, "slc");
+
+        verify(registrations).grantApiAccess(CLIENT_ID, RESOURCE_APP_ID, "app.read");
+    }
+
+    private static MarketplaceApiEntity titled(final String shortCode, final String title) {
+        MarketplaceApiEntity entity = api(shortCode, "app.read");
+        entity.setTitle(title);
+        return entity;
+    }
+
+    private static ApplicationApiEntity subscribed(final String shortCode, final LocalDateTime roleGrantedAt) {
+        ApplicationApiEntity row = new ApplicationApiEntity();
+        row.setShortCode(shortCode);
+        row.setProductId("product-" + shortCode);
+        row.setSubscriptionName("amp-user001-case-viewer-" + shortCode);
+        row.setSubscribedAt(LocalDateTime.of(2026, 10, 15, 12, 0));
+        row.setRoleGrantedAt(roleGrantedAt);
+        return row;
     }
 
     @Test

@@ -37,4 +37,6 @@ public class ApplicationApiEntity {
     private String keyHint;
 
     private LocalDateTime subscribedAt;
+
+    private LocalDateTime roleGrantedAt;
 }

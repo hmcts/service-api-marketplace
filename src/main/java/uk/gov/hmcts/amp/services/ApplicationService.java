@@ -11,6 +11,7 @@ import uk.gov.hmcts.amp.domain.ApiSubscriptionResponse;
 import uk.gov.hmcts.amp.domain.AppRegistration;
 import uk.gov.hmcts.amp.domain.ApplicationRequest;
 import uk.gov.hmcts.amp.domain.ApplicationResponse;
+import uk.gov.hmcts.amp.domain.SubscribedApiResponse;
 import uk.gov.hmcts.amp.domain.SubscriptionKey;
 import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
 import uk.gov.hmcts.amp.entity.ApplicationEntity;
@@ -23,7 +24,9 @@ import uk.gov.hmcts.amp.repository.MarketplaceApiRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** Every call resolves the caller first, so no user can reach another's applications. */
 @Slf4j
@@ -44,8 +47,9 @@ public class ApplicationService {
 
     public List<ApplicationResponse> list(final String callerObjectId) {
         final UserEntity user = users.requireSignedIn(callerObjectId);
+        final Map<String, String> titles = titles();
         return applications.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
-            .map(this::response)
+            .map(application -> response(application, titles))
             .toList();
     }
 
@@ -137,16 +141,32 @@ public class ApplicationService {
 
     public void grantAccess(final String callerObjectId, final String clientId,
                             final String shortCode) {
-        requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
         final ApiGrant grant = grantFor(shortCode);
         registrations.grantApiAccess(clientId, grant.resourceAppId(), grant.role());
+        recordRole(application, grant.shortCode(), true);
     }
 
     public void revokeAccess(final String callerObjectId, final String clientId,
                              final String shortCode) {
-        requireOwned(users.requireSignedIn(callerObjectId), clientId);
+        final ApplicationEntity application = requireOwned(users.requireSignedIn(callerObjectId), clientId);
         final ApiGrant grant = grantFor(shortCode);
         registrations.revokeApiAccess(clientId, grant.resourceAppId(), grant.role());
+        recordRole(application, grant.shortCode(), false);
+    }
+
+    // Entra already holds the change, so a failed row write is logged, not returned; granting again is harmless.
+    private void recordRole(final ApplicationEntity application, final String shortCode,
+                                 final boolean granted) {
+        try {
+            applicationApis.findByApplicationIdAndShortCode(application.getId(), shortCode).ifPresent(row -> {
+                row.setRoleGrantedAt(granted ? LocalDateTime.ofInstant(clockService.now(), ZoneOffset.UTC) : null);
+                applicationApis.save(row);
+            });
+        } catch (final RuntimeException couldNotRecord) {
+            log.warn("Could not record the {} role for application {}", shortCode, application.getClientId(),
+                couldNotRecord);
+        }
     }
 
     // A failed row write still returns the new secret; the stale hint is corrected on the next read.
@@ -230,7 +250,23 @@ public class ApplicationService {
     }
 
     private ApplicationResponse response(final ApplicationEntity application) {
-        return ApplicationResponse.from(entra.tenantId(), application);
+        return response(application, titles());
+    }
+
+    // Access counts as granted once every subscribed API has its role.
+    private ApplicationResponse response(final ApplicationEntity application, final Map<String, String> titles) {
+        final List<ApplicationApiEntity> subscribed =
+            applicationApis.findByApplicationIdOrderBySubscribedAtAsc(application.getId());
+        final List<SubscribedApiResponse> listed = subscribed.stream()
+            .map(row -> SubscribedApiResponse.from(row, titles.getOrDefault(row.getShortCode(), row.getShortCode())))
+            .toList();
+        final boolean accessGranted = subscribed.stream().allMatch(row -> row.getRoleGrantedAt() != null);
+        return ApplicationResponse.from(entra.tenantId(), application, listed, accessGranted);
+    }
+
+    private Map<String, String> titles() {
+        return apis.findAll().stream()
+            .collect(Collectors.toMap(MarketplaceApiEntity::getShortCode, MarketplaceApiEntity::getTitle));
     }
 
     // 404 not 403, so the response doesn't confirm someone else's application exists.

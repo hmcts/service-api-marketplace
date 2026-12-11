@@ -1847,6 +1847,38 @@ components:
           format: local-date-time
           description: Date and time with no offset
           example: '2026-11-02T10:15:30'
+        apis:
+          type: array
+          description: The APIs it subscribes to, in the order it subscribed
+          items:
+            $ref: '#/components/schemas/SubscribedApi'
+        accessGranted:
+          type: boolean
+          description: >-
+            Whether it holds the role on every API it subscribes to, so its
+            tokens are accepted by each of them
+          example: true
+
+    SubscribedApi:
+      type: object
+      properties:
+        shortCode:
+          type: string
+          example: slc
+        title:
+          type: string
+          example: Scheduling and Listing Court Schedule
+        productId:
+          type: string
+          example: cp-crime-schedulingandlisting
+        subscriptionName:
+          type: string
+          example: amp-user001-case-viewer-slc
+        subscribedAt:
+          type: string
+          format: local-date-time
+          description: Date and time with no offset
+          example: '2026-11-02T10:15:30'
 
     CreatedApplication:
       x-class-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'

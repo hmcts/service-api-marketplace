@@ -13,3 +13,8 @@ alert_limit_reached = true
 
 pgsql_version = "18"
 pgsql_sku     = "GP_Standard_D2ds_v5"
+
+# The first perftest build made amp-flexible-perftest on the plain postgresql subnet, before this file
+# existed. Moving it to the expanded subnet replaces the server, and the module creates the new one
+# first, so it needs a different name.
+pgsql_name = "amp-flexible-pg18"

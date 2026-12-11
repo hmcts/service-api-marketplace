@@ -24,18 +24,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 
-/**
- * Sends a real email through GOV.UK Notify, which is the only way to see that the template
- * accepts our personalisation: the integration test proves what goes on the wire, not that
- * Notify is happy with it.
- *
- * <p>Runs only when NOTIFY_API_KEY is set, so it stays out of CI and ordinary local runs.
- *
- * <p>Only NOTIFY_API_KEY comes from the environment; the context is built from application.yaml,
- * so the base url is the same default the service uses. Without a key NotifyService answers 503
- * rather than quietly sending nothing.
- *
- */
+/** A real send is the only way to see Notify accept our personalisation; needs NOTIFY_API_KEY. */
 @EnabledIfEnvironmentVariable(named = "NOTIFY_API_KEY", matches = ".+")
 @SpringBootTest
 @ContextConfiguration(initializers = TestContainersInitialise.class)

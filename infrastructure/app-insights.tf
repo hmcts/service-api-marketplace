@@ -28,7 +28,7 @@ moved {
   to   = module.application_insights.azurerm_application_insights.this
 }
 
-# Whole agent config as one secret, so each environment points APPLICATIONINSIGHTS_CONFIGURATION_FILE at its own mount path.
+# One secret, so each environment can mount the config at its own path
 resource "azurerm_key_vault_secret" "app_insights_config" {
   name = "app-insights-config"
   value = jsonencode({
@@ -47,7 +47,6 @@ resource "azurerm_key_vault_secret" "app_insights_config" {
   depends_on   = [module.vault]
 }
 
-# web-api-marketplace reads this vault and sends its telemetry here too, under its own role name.
 resource "azurerm_key_vault_secret" "app_insights_connection_string" {
   name         = "app-insights-connection-string"
   value        = module.application_insights.connection_string

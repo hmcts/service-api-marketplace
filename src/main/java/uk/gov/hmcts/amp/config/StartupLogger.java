@@ -36,7 +36,6 @@ public class StartupLogger {
         log.info("Notify: {}", notifySettings());
     }
 
-    /** Which build is running, read from the files the gradle build writes beside the classes. */
     String buildSettings() {
         if (buildProperties.isEmpty() && gitProperties.isEmpty()) {
             return "not recorded; this was not built by the gradle build";
@@ -78,7 +77,7 @@ public class StartupLogger {
         return marketplace.isEmpty() ? "NOT SET" : marketplace;
     }
 
-    /** Naming inboxes that are not being written to reads as though they are. */
+    // Naming inboxes that aren't written to would read as though they are.
     private String recipients() {
         if (notifyProperties.redirectingToRequester()) {
             return "review and team emails to the requester";

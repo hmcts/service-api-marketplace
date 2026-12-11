@@ -53,7 +53,7 @@ public class CatalogueController implements CatalogueApi {
         return published == null || published.isBlank() ? NOT_PUBLISHED : published;
     }
 
-    /** Null where the portal could not be read, which the client has already said why. */
+    // Null when the portal can't be read; the client has already logged why.
     private String publishedDescription(final MarketplaceApiEntity api) {
         try {
             return developerPortal.description(api.getApimApiName());
@@ -62,14 +62,13 @@ public class CatalogueController implements CatalogueApi {
         }
     }
 
-    /** An API with no resource app in this environment is listed without one, not hidden. */
     private String resourceAppId(final String shortCode) {
         final Map<String, String> configured = entra.resourceAppIds();
         final String appId = configured == null ? null : configured.get(shortCode);
         return appId == null || appId.isBlank() ? null : appId;
     }
 
-    /** Unlisted and unknown answer the same: neither is published. */
+    // Unlisted and unknown answer the same, as neither is published.
     private MarketplaceApiEntity listedApi(final String shortCode) {
         return apis.findById(shortCode)
             .filter(MarketplaceApiEntity::isListed)

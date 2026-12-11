@@ -55,8 +55,7 @@ public class ApimSubscriptionKeyService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "A subscription name must start with " + prefix + ".");
         }
-        // Azure's createOrUpdate is a PUT, so without this a second create silently re-points an
-        // existing key at a different product and reports it as created.
+        // createOrUpdate is a PUT, so a second create would silently re-point an existing key.
         if (exists(name)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A subscription named " + name + " already exists.");
@@ -107,8 +106,7 @@ public class ApimSubscriptionKeyService {
 
     public void delete(final String callerObjectId, final String name) {
         requireOwned(callerObjectId, name);
-        // Azure answers a delete of something absent with success, which on a shared instance
-        // leaves you unable to tell a revoked key from one that was never there.
+        // Azure reports success for deleting a missing key, so check it exists first.
         if (!exists(name)) {
             throw noSuchSubscription(name);
         }
@@ -185,8 +183,7 @@ public class ApimSubscriptionKeyService {
             null, null);
     }
 
-    // Azure returns the scope as a full resource path. Null for a subscription scoped to the whole
-    // service or to all APIs rather than to one product.
+    // Null for a subscription scoped to the whole service or all APIs.
     private static String productIdIn(final String scope) {
         if (scope == null) {
             return null;
@@ -207,8 +204,7 @@ public class ApimSubscriptionKeyService {
             return noSuchSubscription(name);
         }
         if (cause.getResponse() != null && cause.getResponse().getStatusCode() == HttpStatus.FORBIDDEN.value()) {
-            // API Management answered, and said no. Nothing the caller can do and nothing to retry:
-            // the service identity has no role on the instance.
+            // Our identity has no role on the instance: nothing the caller can do or retry.
             log.error("API Management refused the service identity. It needs a role on the instance.", cause);
             return new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                 "Not permitted to manage subscriptions on API Management.");

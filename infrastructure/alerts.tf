@@ -19,6 +19,9 @@ resource "azurerm_monitor_action_group" "slack" {
 }
 
 locals {
+  # Non-prod clusters stop overnight and at weekends; 07:00-19:00 UTC weekdays is inside cluster hours all year
+  cluster_hours = var.alert_only_in_cluster_hours ? "| where dayofweek(now()) between (1d .. 5d) and hourofday(now()) between (7 .. 18)" : ""
+
   web_host          = var.env == "prod" ? "amp-marketplace-web.platform.hmcts.net" : "amp-marketplace-web.${var.env}.platform.hmcts.net"
   web_health_test   = "${var.product}-${var.component}-${var.env}-web-health"
   monitored_app_ids = ["amp-marketplace", "amp-marketplace-web"]
@@ -59,14 +62,14 @@ locals {
       query       = <<-EOT
         availabilityResults
         | where name == "${local.web_health_test}"
-        | summarize FailedLocations = dcountif(location, success == false)
+        | summarize FailedLocations = dcountif(location, success == "0")
         | where FailedLocations >= 2
+        ${local.cluster_hours}
       EOT
     }
   }
 
-  # Fires for each app that has sent nothing in 15 minutes: its metrics report every minute whether or not
-  # anyone is using it, so silence means it is down.
+  # Metrics report every minute regardless of traffic, so 15 minutes of silence means down
   telemetry_alerts = {
     no-telemetry = {
       description = "The web or the service has sent no telemetry for 15 minutes."
@@ -74,6 +77,7 @@ locals {
       query       = <<-EOT
         datatable(App: string) ${jsonencode(local.monitored_app_ids)}
         | join kind = leftanti (union requests, customMetrics, traces | distinct App = cloud_RoleName) on App
+        ${local.cluster_hours}
       EOT
     }
   }

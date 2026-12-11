@@ -30,6 +30,9 @@ servers:
   - description: Service root
     url: /
 
+security:
+  - callerToken: [ ]
+
 tags:
   - name: root
     description: Service root and health
@@ -54,6 +57,7 @@ paths:
       summary: Service root
       description: A static welcome message, used as a liveness sanity check.
       operationId: getRoot
+      security: [ ]
       tags: [root]
       responses:
         '200':
@@ -73,6 +77,7 @@ paths:
       summary: Health
       description: The service is up. The database is reported by the actuator's /health.
       operationId: getHealth
+      security: [ ]
       tags: [root]
       responses:
         '200':
@@ -978,6 +983,7 @@ paths:
 
         Only listed APIs appear. Nothing of anyone's in it, so no token.
       operationId: listCatalogue
+      security: [ ]
       tags: [catalogue]
       responses:
         '200':
@@ -1003,6 +1009,7 @@ paths:
         Adds the description and the links the list leaves out, which are
         needed only once a single API is asked for.
       operationId: getCatalogueEntry
+      security: [ ]
       tags: [catalogue]
       responses:
         '200':

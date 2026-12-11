@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import uk.gov.hmcts.amp.audit.AuditAction;
 
-/** Counts each audited action by outcome, so product use and failures can be charted and alerted on. */
 @Component
 @RequiredArgsConstructor
 public class ActionMetrics {

@@ -1,5 +1,5 @@
 #!groovy
-@Library('Infrastructure@2.16.0') _
+@Library('Infrastructure@2.18.0') _
 
 properties([
     parameters([
@@ -7,7 +7,6 @@ properties([
     ])
 ])
 
-// sandbox has its own subscription; every other environment here is nonprod.
 def subscription = params.ENVIRONMENT == 'sandbox' ? 'sandbox' : 'nonprod'
 
 withParameterizedPipeline('java', 'amp', 'marketplace', params.ENVIRONMENT, subscription) {

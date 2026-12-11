@@ -36,10 +36,6 @@ import static java.util.Comparator.naturalOrder;
 import static java.util.Comparator.nullsLast;
 import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GRAPH;
 
-/**
- * Registers an Entra application and grants it app roles on each API's resource app, so the credentials it
- * hands back carry a roles claim that APIM's validate-jwt policy accepts.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -48,6 +44,9 @@ public class EntraAppRegistrationService {
     private interface GraphCall<T> {
         T call();
     }
+
+    // Graph's answer when the service principal hasn't replicated yet.
+    private static final String NOT_YET_REPLICATED = "Not a valid reference update";
 
     private final GraphServiceClient graph;
     private final EntraProperties config;
@@ -78,10 +77,7 @@ public class EntraAppRegistrationService {
         return byClientId(clientId).withRoles(grantedRoles(clientId));
     }
 
-    /**
-     * Anything that fails once the application exists takes it away again, roles included: a registration
-     * whose secret was shown but whose access was never granted is worse than none at all.
-     */
+    // Roll back on any failure: a registration with no access granted is worse than none.
     public AppRegistration register(final String applicationName, final List<ApiGrant> grants) {
         requireCredential();
         Application created = createApplication(applicationName);
@@ -110,10 +106,7 @@ public class EntraAppRegistrationService {
         deleteByObjectId(byClientId(clientId).objectId());
     }
 
-    /**
-     * The new secret is added before the old one is removed, so a failure at either step leaves the
-     * old secret working: if the removal fails the new secret is taken away again.
-     */
+    // Add before remove, so a failure at either step leaves the old secret working.
     public AppRegistration regenerateSecret(final String clientId, final String replacedKeyId) {
         requireCredential();
         AppRegistration existing = byClientId(clientId);
@@ -143,7 +136,6 @@ public class EntraAppRegistrationService {
         }
     }
 
-    /** One filtered call, so finding an application costs the same however many the tenant holds. */
     private AppRegistration byClientId(final String clientId) {
         ApplicationCollectionResponse found = metrics.time(GRAPH, "find_application", () ->
             graph.applications().get(request -> {
@@ -193,11 +185,7 @@ public class EntraAppRegistrationService {
         }
     }
 
-    /**
-     * The body is built per attempt. A Kiota model serialises its properties once and reports
-     * itself unchanged afterwards, so resending one instance sends an empty body, and Graph
-     * answers "The required parameter keyId not passed" to every attempt after the first.
-     */
+    // Built per attempt: a resent Kiota model serialises as an empty body.
     private void removePassword(final String objectId, final String keyId) {
         final UUID key = UUID.fromString(keyId);
         withRetry("remove password", () -> {
@@ -219,7 +207,7 @@ public class EntraAppRegistrationService {
         }
     }
 
-    /** Takes the object id the caller already holds: a fresh application may not have reached the replica. */
+    // Uses the known object id, as a fresh application may not have replicated yet.
     private void deleteByObjectId(final String objectId) {
         metrics.time(GRAPH, "delete_application", () -> withRetry("delete application", () -> {
             graph.applications().byApplicationId(objectId).delete();
@@ -228,10 +216,6 @@ public class EntraAppRegistrationService {
         log.info("Deleted Entra application {}", objectId);
     }
 
-    /**
-     * Assigns an app role on the API's service principal. Nothing in APIM changes: its
-     * validate-jwt policy already requires the role, and the consumer's token starts carrying it.
-     */
     public void grantApiAccess(final String consumerClientId, final String resourceAppId,
                                final String roleValue) {
         requireCredential();
@@ -241,15 +225,10 @@ public class EntraAppRegistrationService {
             "No service principal for the API " + resourceAppId);
 
         UUID roleId = appRoleId(apiPrincipalId, roleValue);
-        AppRoleAssignment assignment = new AppRoleAssignment();
-        assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
-        assignment.setResourceId(UUID.fromString(apiPrincipalId));
-        assignment.setAppRoleId(roleId);
         try {
-            metrics.time(GRAPH, "grant_role", () -> graph.servicePrincipals().byServicePrincipalId(apiPrincipalId)
-                .appRoleAssignedTo().post(assignment));
+            metrics.run(GRAPH, "grant_role", () -> assignRole(consumerPrincipalId, apiPrincipalId, roleId));
         } catch (final ApiException e) {
-            // Graph refuses a role the application already holds, which is the state the caller asked for.
+            // Already holding the role is the state the caller asked for.
             if (holds(consumerPrincipalId, apiPrincipalId, roleId)) {
                 log.info("Application {} already holds {} on {}", consumerClientId, roleValue, resourceAppId);
                 return;
@@ -259,10 +238,33 @@ public class EntraAppRegistrationService {
         log.info("Granted {} on {} to application {}", roleValue, resourceAppId, consumerClientId);
     }
 
-    /**
-     * Takes back what grantApiAccess gave. An assignment that is already gone is the state the
-     * caller asked for, so finding nothing to remove is not a failure.
-     */
+    // Only the replication-lag refusal is retried; it clears within seconds.
+    private void assignRole(final String consumerPrincipalId, final String apiPrincipalId, final UUID roleId) {
+        for (int attempt = 1; ; attempt++) {
+            AppRoleAssignment assignment = new AppRoleAssignment();
+            assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
+            assignment.setResourceId(UUID.fromString(apiPrincipalId));
+            assignment.setAppRoleId(roleId);
+            try {
+                graph.servicePrincipals().byServicePrincipalId(apiPrincipalId).appRoleAssignedTo().post(assignment);
+                return;
+            } catch (final ApiException e) {
+                if (!notYetReplicated(e) || attempt >= config.maxAttempts()) {
+                    throw e;
+                }
+                log.warn("Graph does not know service principal {} yet; assigning the role again ({}/{})",
+                    consumerPrincipalId, attempt, config.maxAttempts());
+                pause(config.retryDelayMillis());
+            }
+        }
+    }
+
+    private static boolean notYetReplicated(final ApiException refusal) {
+        return refusal.getResponseStatusCode() == HttpStatus.BAD_REQUEST.value()
+            && refusal.getMessage() != null && refusal.getMessage().contains(NOT_YET_REPLICATED);
+    }
+
+    // Nothing to remove is not a failure: it's the state the caller asked for.
     public void revokeApiAccess(final String consumerClientId, final String resourceAppId,
                                 final String roleValue) {
         requireCredential();
@@ -286,7 +288,7 @@ public class EntraAppRegistrationService {
         log.info("Revoked {} on {} from application {}", roleValue, resourceAppId, consumerClientId);
     }
 
-    /** Retried: run straight after registering, the service principal is seconds old and may not have replicated. */
+    // Retried, as straight after registering the service principal may not have replicated.
     private String servicePrincipalObjectId(final String appId, final String notFound) {
         return metrics.time(GRAPH, "find_service_principal", () -> withRetry("find service principal " + appId, () -> {
             ServicePrincipalCollectionResponse found = graph.servicePrincipals().get(request ->
@@ -330,7 +332,7 @@ public class EntraAppRegistrationService {
             .findFirst();
     }
 
-    /** False when the assignments cannot be read, so the original refusal is what the caller sees. */
+    // False when unreadable, so the caller sees the original refusal.
     private boolean holds(final String principalId, final String apiPrincipalId, final UUID roleId) {
         try {
             return assignmentId(principalId, apiPrincipalId, roleId).isPresent();
@@ -345,7 +347,6 @@ public class EntraAppRegistrationService {
         return response == null || response.getValue() == null ? List.of() : response.getValue();
     }
 
-    /** Each API defines its own roles, so the names come from the resource the grant was made on. */
     private Map<UUID, String> rolesOfferedBy(final String resourcePrincipalId) {
         List<AppRole> offered = appRolesOf(resourcePrincipalId);
         return offered == null ? Map.of()
@@ -357,7 +358,7 @@ public class EntraAppRegistrationService {
             () -> graph.servicePrincipals().byServicePrincipalId(servicePrincipalId).get().getAppRoles());
     }
 
-    /** 500 rather than 503: only a consent grant fixes this, and a 503 invites a client to retry forever. */
+    // 500 not 503: only a consent grant fixes this, and a 503 invites endless retries.
     private ResponseStatusException assignmentRefused(final ApiException cause) {
         log.error("Graph refused the app role assignment with {}: {}",
             cause.getResponseStatusCode(), cause.getMessage(), cause);

@@ -57,19 +57,16 @@ public class ProductionRequestPanelEmail implements NotifyEmail {
             Map.entry("submitted_time", TIME.format(submittedAt).toLowerCase(Locale.UK)),
             Map.entry("consumer_name", consumerName),
             Map.entry("consumer_email_address", consumerEmailAddress),
-            // The form asks the organisation as a choice and the team as free text, which is
-            // the order the template reads them in: Organisation, then Team.
+            // Organisation, then team, the order the template reads them in.
             Map.entry("organisation_type", label(organisationType)),
             Map.entry("consumer_team", consumerTeam),
             Map.entry("go_live_date", DATE.format(goLiveDate)),
             Map.entry("expected_call_volumes", label(expectedCallVolumes)),
             Map.entry("api_list", apis),
             Map.entry("data_request_description", dataRequestDescription),
-            // The template no longer prints this, but sending a key it does not use costs
-            // nothing, where a placeholder we stop sending fails the whole send with a 400.
+            // Unused by the template, but a missing placeholder fails the whole send.
             Map.entry("proposed_outputs", text(proposedOutputs)),
-            // Answered as slugs, sent as the wording the reviewer reads. Requests made before
-            // the form asked these carry none of them, which reaches Notify as an empty value.
+            // Older requests have none of these, which reaches Notify as empty.
             Map.entry("data_recipient_list", labels(dataRecipients)),
             Map.entry("data_recipients_explanation", text(dataRecipientsExplanation)),
             Map.entry("data_combined", label(dataCombined)),
@@ -85,7 +82,7 @@ public class ProductionRequestPanelEmail implements NotifyEmail {
         return answer == null ? "" : answer.label();
     }
 
-    /** A list rather than a joined String, so Notify renders the answers as bullets. */
+    // A list so Notify renders bullets.
     private static List<String> labels(final List<? extends Answer> answers) {
         return answers == null ? List.of() : answers.stream().map(Answer::label).toList();
     }

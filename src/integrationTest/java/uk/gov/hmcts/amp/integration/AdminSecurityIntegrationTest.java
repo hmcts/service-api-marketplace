@@ -22,11 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * The admin gate, in an environment that has been configured for it. The issuer is never reached:
- * these tests hand the chain a token it has already decoded, so what is under test is who the
- * chain lets through rather than Nimbus.
- */
+/** The chain gets an already-decoded token, so this tests who is let through, not token decoding. */
 @SpringBootTest(properties = {
     "admin.auth.tenant-id=99999999-8888-7777-6666-555555555555",
     "admin.auth.audience=the-web-app"})

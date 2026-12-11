@@ -28,7 +28,6 @@ import org.springframework.data.domain.Page;
 
 import java.util.List;
 
-/** Domain records to the models generated from the spec. A spec field no record fills fails the build. */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface ResponseMapper {
 
@@ -85,8 +84,7 @@ public interface ResponseMapper {
 
     List<SubscriptionKey> toSubscriptionKeys(List<uk.gov.hmcts.amp.domain.SubscriptionKey> keys);
 
-    // The generated enums are named after the Java constant, not the wire value, so MapStruct's
-    // own Enum.valueOf would reject every hyphenated answer. fromValue reads the wire value.
+    // Enum.valueOf would reject every hyphenated answer; fromValue reads the wire value.
     default ProductionRequestDetail.CallVolumeEnum callVolume(final String callVolume) {
         return callVolume == null ? null : ProductionRequestDetail.CallVolumeEnum.fromValue(callVolume);
     }

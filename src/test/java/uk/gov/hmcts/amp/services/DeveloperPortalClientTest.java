@@ -71,8 +71,7 @@ class DeveloperPortalClientTest {
 
     @Test
     void the_filename_quotes_azure_adds_should_not_stop_the_link_being_followed() {
-        // Azure quotes the filename in rscd without escaping it, and a quote is not legal in a
-        // query, so the link the portal hands back is not a URI until it is encoded.
+        // Azure leaves the quotes in rscd unescaped, so the link isn't a URI until encoded.
         final String withQuotes = SPEC_PATH + "?sv=2024-08-04&rscd=attachment%3B+filename%3D"
             + "\"Crime Ref Data Court Hearing Courthouse API (rcc).yaml\"&sig=zq0bJR74";
         portal.stubFor(get(urlPathEqualTo(EXPORT_PATH)).willReturn(aResponse()

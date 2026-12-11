@@ -26,10 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * Requests for production credentials. Nothing here issues anything: client ids, secrets and
- * subscription keys are still created by hand offline, and this records what was asked for.
- */
+/** Records what was asked for; production credentials are still issued by hand. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -91,11 +88,7 @@ public class ProductionRequestService {
         return ProductionAccessResponse.from(saved);
     }
 
-    /**
-     * Sent after the row is written and its failure swallowed: the request is recorded either way,
-     * and failing the call would invite a retry that submits it twice. Sending synchronously
-     * means a failed send is only logged; making one recoverable needs a queue.
-     */
+    // A failed send is only logged: failing the call would invite a retry that submits twice.
     private void sendEmailToConsumer(final UserEntity user, final ProductionRequestEntity saved,
                                       final List<String> subscribed) {
         try {
@@ -134,11 +127,7 @@ public class ProductionRequestService {
         });
     }
 
-    /**
-     * The API Marketplace Team are told a request arrived; the Data Access Team are asked to decide
-     * it. Separate inboxes because they are separate jobs, even where one address is configured for
-     * both today.
-     */
+    // Separate inboxes because telling and deciding are separate jobs, even if one address serves both.
     private void sendEmailToMarketplace(final UserEntity user, final ProductionRequestEntity saved,
                                  final List<String> subscribed) {
         final List<String> ampTeam = recipients(notifyProperties.ampTeam(), user);
@@ -157,12 +146,7 @@ public class ProductionRequestService {
         });
     }
 
-    /**
-     * Outside production both emails go to the requester instead of the real inboxes, so a test
-     * submission exercises the templates without troubling the Data Access or Marketplace teams.
-     * The configured addresses still decide whether anything is sent at all, so an environment
-     * with none stays silent.
-     */
+    // Outside production these go to the requester, so test submissions don't reach the real teams.
     private List<String> recipients(final List<String> configured, final UserEntity user) {
         if (configured.isEmpty() || !notifyProperties.redirectingToRequester()) {
             return configured;
@@ -196,7 +180,7 @@ public class ProductionRequestService {
         return answer == null ? null : answer.trim();
     }
 
-    /** One request per application: a second is a duplicate ask, not a second thing being asked for. */
+    // A second request for the same application is a duplicate, not a new ask.
     private void requireNoRequestYet(final Long applicationId, final String applicationName) {
         if (requests.existsByApplicationId(applicationId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

@@ -15,11 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Stands in for API Management when running locally with ENTRA_BYPASS=true. Keys are derived from the
- * subscription name rather than stored, so a key read after a restart matches the one first shown.
- * Ownership is checked exactly as the real service checks it.
- */
+/** Keys are derived from the name, so they survive a restart. */
 @Slf4j
 public class LocalApimSubscriptionKeyService extends ApimSubscriptionKeyService {
 

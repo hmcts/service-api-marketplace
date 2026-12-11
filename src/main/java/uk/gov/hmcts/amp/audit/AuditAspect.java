@@ -37,7 +37,7 @@ public class AuditAspect {
     }
 
     private void storeDetails(final ProceedingJoinPoint joinPoint, final LogAudit logAudit, final Object result) {
-        // Runs in a finally block on the request thread, so a bad expression must never replace the user's response.
+        // A bad expression must never replace the user's response.
         try {
             final EvaluationContext context = new MethodBasedEvaluationContext(joinPoint.getTarget(),
                 ((MethodSignature) joinPoint.getSignature()).getMethod(), joinPoint.getArgs(), parameterNames);

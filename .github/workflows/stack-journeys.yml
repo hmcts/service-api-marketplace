@@ -1,5 +1,4 @@
-# Runs web's Playwright journeys against this PR's service and web master, so a service change
-# that breaks web fails here. The workflow lives in web-api-marketplace, with the journeys.
+# Fails a service change that breaks the web's journeys before it merges
 name: Stack journeys
 
 on:

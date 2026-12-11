@@ -113,8 +113,7 @@ class ProductionRequestServiceTest {
     void another_users_reference_should_be_not_found_rather_than_refused() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
-        // The lookup is keyed on the owner too, so someone else's reference simply is not there
-        // and the caller cannot tell it apart from one that never existed.
+        // Keyed on the owner too, so someone else's reference looks like one that never existed.
         when(requests.findByUserIdAndReference(user.getId(), "AMP-SOMEONE1")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(OID, "AMP-SOMEONE1"))
@@ -239,7 +238,7 @@ class ProductionRequestServiceTest {
     }
 
     private void givenRequestWillBeRecorded(final UserEntity user) {
-        // Field mapping is NotifyMapperTest's job; what matters here is which template is asked for.
+        // Only which template is asked for matters here.
         lenient().when(notifyProperties.reviewers()).thenReturn(REVIEWERS);
         lenient().when(notifyProperties.ampTeam()).thenReturn(AMP_TEAM);
         when(users.requireSignedIn(OID)).thenReturn(user);

@@ -9,8 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NotifyConfigTest {
 
-    // Notify parses the service id and secret out of the key by position, so a stand-in still
-    // has to be shaped like a real one.
+    // Notify parses the key by position, so a stand-in must be shaped like a real one.
     private static final String KEY = "amptest-00000000-0000-0000-0000-000000000000"
         + "-11111111-1111-1111-1111-111111111111";
 

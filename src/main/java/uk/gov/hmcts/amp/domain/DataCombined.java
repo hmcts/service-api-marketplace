@@ -1,6 +1,5 @@
 package uk.gov.hmcts.amp.domain;
 
-/** Whether the API data will be combined or linked with other data. */
 public enum DataCombined implements Answer {
 
     NO("no", "No"),

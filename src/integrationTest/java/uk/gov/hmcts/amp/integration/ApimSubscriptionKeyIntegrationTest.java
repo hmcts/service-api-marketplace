@@ -102,8 +102,7 @@ class ApimSubscriptionKeyIntegrationTest {
 
     @Test
     void refusal_from_api_management_should_be_our_fault_not_a_bad_gateway() throws Exception {
-        // 403 means API Management answered and said no: the service identity has no role on the
-        // instance. That is our deployment at fault, not a broken upstream.
+        // 403 is our identity lacking a role on the instance, not a broken upstream.
         stubSubscriptionAnswering(mine, 403);
 
         mockMvc.perform(get(PATH + "/" + mine + "/values").with(signedInAs(OWNER_OID)))

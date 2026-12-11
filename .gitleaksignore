@@ -17,3 +17,4 @@ cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/demo.tfvars:generic-api-
 cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/prod.tfvars:generic-api-key:1
 cb19bcfc3be3f56d213c62150a02e2784411d0f5:infrastructure/sandbox.tfvars:generic-api-key:6
 2f353fa3189be3c32ff1c1ec18909a13a5ddee57:infrastructure/ithc.tfvars:generic-api-key:7
+c1154caafc82926f50174c7dd00d09b10a5e120f:infrastructure/perftest.tfvars:generic-api-key:6

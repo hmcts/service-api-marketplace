@@ -16,10 +16,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 
-/**
- * The service tests mock this away, so every field a template carries is pinned here, by the
- * personalisation key Notify looks for rather than by our own field name.
- */
+/** Pinned by the personalisation keys Notify looks for, not by our field names. */
 class NotifyMapperTest {
 
     private static final List<String> APIS =
@@ -72,9 +69,7 @@ class NotifyMapperTest {
 
     @Test
     void the_review_email_should_fill_every_placeholder_the_notify_template_prints() {
-        // These names belong to the Notify template, not to us. Notify fails the whole send
-        // with a 400 when a template prints a placeholder the sender left out, so a rename
-        // in the template is a breaking change until this list follows it.
+        // The template's names: a placeholder left out fails the whole send with a 400.
         assertThat(notifyMapper.toPanelEmail(request(), user(), APIS, INBOX).getPersonalisation())
             .containsKeys("application_name", "submitted_date", "submitted_time", "consumer_name",
                 "consumer_email_address", "organisation_type", "consumer_team", "go_live_date",
@@ -103,8 +98,7 @@ class NotifyMapperTest {
 
     @Test
     void requests_made_before_the_triage_questions_should_send_empty_answers_not_fail() {
-        // Map.ofEntries rejects a null outright, so an unanswered question would lose the
-        // reviewer their whole email rather than one line of it.
+        // Map.ofEntries rejects null, so an unanswered question would lose the whole email.
         ProductionRequestEntity older = request();
         older.setOrganisationType(null);
         older.setDataRecipients(null);
@@ -124,8 +118,7 @@ class NotifyMapperTest {
 
     @Test
     void the_team_email_should_fill_every_placeholder_its_notify_template_prints() {
-        // These names belong to the Notify template, not to us. A placeholder the sender leaves
-        // out fails the whole send with a 400.
+        // The template's names: a placeholder left out fails the whole send with a 400.
         ProductionRequestMarketplaceEmail email = notifyMapper.toMarketplaceEmail(request(), user(), APIS, INBOX);
 
         assertThat(email.getEmailAddress()).isEqualTo(INBOX);
@@ -187,8 +180,7 @@ class NotifyMapperTest {
 
     @Test
     void every_personalisation_key_should_be_snake_case_as_the_templates_spell_them() {
-        // Notify matches a placeholder literally, so ((application name)) and ((application_name))
-        // are two fields and the one nobody fills fails the whole send with a 400.
+        // Notify matches placeholders literally, so a near-miss name fails the send with a 400.
         Stream.of(notifyMapper.toConsumerEmail(request(), user(), APIS),
                 notifyMapper.toPanelEmail(request(), user(), APIS, INBOX),
                 notifyMapper.toMarketplaceEmail(request(), user(), APIS, INBOX))

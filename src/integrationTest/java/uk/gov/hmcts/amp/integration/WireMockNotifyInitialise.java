@@ -21,8 +21,7 @@ public class WireMockNotifyInitialise implements ApplicationContextInitializer<C
 
     public static final String REVIEW_INBOX = "api-marketplace-panel@hmcts.net";
 
-    // Notify parses the service id and secret out of the key by position, so it has to be shaped
-    // like a real one even though nothing ever checks it here.
+    // Notify parses the key by position, so a stand-in must be shaped like a real one.
     private static final String API_KEY = "amptest-00000000-0000-0000-0000-000000000000"
         + "-11111111-1111-1111-1111-111111111111";
 

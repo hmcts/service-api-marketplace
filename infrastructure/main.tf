@@ -23,15 +23,14 @@ locals {
   )
 }
 
-# Product-wide identity. Read where another amp repo already created it, created here where
-# nothing has - see create_managed_identity.
+# Product-wide, so only read unless create_managed_identity is set
 data "azurerm_user_assigned_identity" "amp" {
   count               = var.create_managed_identity ? 0 : 1
   name                = "${var.product}-${var.env}-mi"
   resource_group_name = "managed-identities-${var.env}-rg"
 }
 
-# Component-scoped so it does not clash with other amp repos.
+# Component-scoped, so the name doesn't clash across amp components
 resource "azurerm_resource_group" "rg" {
   name     = "${var.product}-${var.component}-${var.env}"
   location = var.location
@@ -100,14 +99,7 @@ resource "azurerm_key_vault_secret" "postgres_database" {
   depends_on   = [module.vault]
 }
 
-# amp-marketplace-{env}, matching the resource group above and amp-try-slc-{env} /
-# amp-try-it-now-{env} alongside it. Component-scoped rather than product-scoped: a vault named
-# "${var.product}-${var.env}" would be the same name in every amp repo, so the first to apply
-# creates it and every other repo's apply fails on a name that already exists. One vault per
-# component means each repo owns exactly what it creates.
-#
-# web-api-marketplace consumes THIS vault rather than declaring its own - its redis and session
-# secrets live here, and its vault_resource_group already points at this resource group.
+# Component-scoped: a product-wide vault name would clash across amp components
 module "vault" {
   source                               = "git@github.com:hmcts/cnp-module-key-vault?ref=master"
   name                                 = var.vault_name != "" ? var.vault_name : "${var.product}-${var.component}-${var.env}"
@@ -124,9 +116,7 @@ module "vault" {
   jenkins_object_id                    = data.azurerm_user_assigned_identity.jenkins.principal_id
 }
 
-# Temporary. web-api-marketplace's state still holds four secrets in the vault this product used
-# before the rename, so its plan cannot refresh them and fails. Terraform there replaces them into
-# the vault above once it can read and delete the originals. Remove once that has run.
+# Temporary, until the secrets left in the old vault have moved
 resource "azurerm_key_vault_access_policy" "superseded_vault" {
   count = var.superseded_vault_id == "" ? 0 : 1
 

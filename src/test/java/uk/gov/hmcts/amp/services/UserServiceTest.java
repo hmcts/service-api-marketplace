@@ -172,8 +172,7 @@ class UserServiceTest {
 
         userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe"));
 
-        // The row keeps its id, so the applications and subscription names that hang off it stay
-        // reachable; only the object id Entra now issues for that person changes.
+        // The row keeps its id, so what hangs off it stays reachable; only the object id changes.
         ArgumentCaptor<UserEntity> saved = ArgumentCaptor.forClass(UserEntity.class);
         verify(userRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getId()).isEqualTo(7L);

@@ -59,9 +59,7 @@ variable "vault_name" {
   default = ""
 }
 
-# The SPS platform's subscription holding sps-api-mgmt-{env}, which the marketplace calls to issue
-# subscription keys. Not aks_subscription_id: the instance belongs to another team and sits in a
-# different subscription in every environment.
+# APIM sits in another team's subscription, not aks_subscription_id
 variable "apim_subscription_id" {
   default = ""
 }
@@ -74,10 +72,8 @@ variable "apim_service_name" {
   default = ""
 }
 
-# Whichever amp repo applies first in an environment creates the product-wide identity; the rest
-# read it. sandbox, aat and demo were created by amp-try-it-now, so this stays false there. The
-# module creates it when true, and attaches its own access policy with count rather than the
-# for_each that cannot take a principal id created in the same apply.
+# The first amp component to apply in an environment creates the shared identity; the rest read it.
+# When true, the access policy uses count, as for_each can't take a principal id from the same apply.
 variable "create_managed_identity" {
   default = false
 }

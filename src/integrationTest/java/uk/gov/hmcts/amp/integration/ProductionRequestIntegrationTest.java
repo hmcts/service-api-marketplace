@@ -275,7 +275,7 @@ class ProductionRequestIntegrationTest {
         mockMvc.perform(post(PATH).with(signedInAs(OWNER_OID))
             .contentType(MediaType.APPLICATION_JSON).content(form(CLIENT_ID)));
 
-        // Without this the web cannot tell which application already has a request.
+        // Without this a caller can't tell which application already has a request.
         mockMvc.perform(get(PATH).with(signedInAs(OWNER_OID)))
             .andExpect(jsonPath("$[0].clientId").value(CLIENT_ID))
             .andExpect(jsonPath("$[0].applicationName").value("Case Viewer"));

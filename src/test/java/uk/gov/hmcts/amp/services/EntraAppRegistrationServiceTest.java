@@ -54,8 +54,7 @@ class EntraAppRegistrationServiceTest {
     private static final List<ApiGrant> SLC_GRANT = List.of(new ApiGrant("slc", API_CLIENT_ID, "app.read"));
     private static final String ASSIGNED_TO = "/servicePrincipals/" + API_SP_ID + "/appRoleAssignedTo";
     private static final int ATTEMPTS = 4;
-    // What Entra answers while an add on the same application is still settling. A 503 is no
-    // substitute: the SDK retries that itself, resending bytes it has already serialised.
+    // Entra's answer while an add is settling; the SDK would retry a 503 itself.
     private static final String CONCURRENT_REQUESTS = """
         {"error":{"code":"Request_MultipleObjectsWithSameKeyValue",
          "message":"Error due to concurrent requests being made to the tenant."}}""";
@@ -373,8 +372,7 @@ class EntraAppRegistrationServiceTest {
         AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
 
         assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
-        // Entra refuses the removal while the add on the same application is still settling, so
-        // the retry is the attempt that has to carry the key id, not only the first one.
+        // Entra refuses the removal while the add settles, so the retry must carry the key id too.
         mockEntra.verify(2, postRequestedFor(urlPathEqualTo(removePassword))
             .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
     }

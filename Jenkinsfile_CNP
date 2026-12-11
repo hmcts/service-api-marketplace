@@ -6,7 +6,6 @@ def type = "java"
 def product = "amp"
 def component = "marketplace"
 
-// Gradle's HTML report for a stage's tests, as a link on the build next to the web's reports
 def publishTestReport(String task, String name) {
   publishHTML target: [
     allowMissing          : true,
@@ -37,9 +36,7 @@ withPipeline(type, product, component) {
     publishTestReport('functional', 'Functional Test Report')
   }
 
-  // Flux takes the promoted image to AAT a few minutes later, so the web's journeys are started
-  // against it then: a service change that breaks the site is caught within the hour, not the next
-  // morning. The run reports to #amp-ci-alerts and doesn't hold up or fail this build.
+  // Catches a change that breaks the site within the hour, without holding up this build
   afterSuccess('prod:promotion') {
     build job: 'HMCTS_j_to_z_Nightly/web-api-marketplace/master',
       parameters: [booleanParam(name: 'AFTER_SERVICE_DEPLOY', value: true)],

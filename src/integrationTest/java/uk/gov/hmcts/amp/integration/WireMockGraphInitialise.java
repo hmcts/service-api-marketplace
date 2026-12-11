@@ -20,7 +20,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
-/** WireMock in place of Microsoft Graph. From entra-app-registration-demo in service-hmcts-springboot-demo. */
+/** WireMock in place of Microsoft Graph. */
 public class WireMockGraphInitialise implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
     public static final String API_CLIENT_ID = "99999999-9999-9999-9999-999999999999";

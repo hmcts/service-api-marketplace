@@ -21,10 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * With the bypass on and no Entra secret, no Graph and no APIM, the whole journey still works:
- * register, grant, subscribe, read the key, unsubscribe, delete.
- */
+/** With the bypass on and no Entra, Graph or APIM, the whole journey still works. */
 @SpringBootTest(properties = "local-bypass.enabled=true")
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = TestContainersInitialise.class)

@@ -10,13 +10,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.amp.functional.FunctionalClient.REQUESTING_USER_ID;
 
-/**
- * Every admin path is refused to anyone without an admin token. An environment with no Entra tenant
- * closes /admin/** outright (403); one with a tenant asks for a token (401). Either is a refusal.
- *
- * <p>An admin being served is proven end to end by the web's admin journeys, which sign in as the
- * Entra admin test account in AAT.
- */
+/** Without a tenant /admin/** is closed (403); with one it asks for a token (401). Either is a refusal. */
 class AdminFunctionalTest {
 
     private static final String OID = "00000000-0000-0000-0000-0000000f0005";
@@ -28,7 +22,7 @@ class AdminFunctionalTest {
 
     private final FunctionalClient http = new FunctionalClient();
 
-    // Every admin path, including ones not built yet: Spring Security closes /admin/** before routing.
+    // Includes paths not built yet, as /admin/** is closed before routing.
     static Stream<String> adminPaths() {
         return Stream.of("/admin/users", "/admin/users/1", "/admin/users/lookup", "/admin/users/lookup/" + OID,
             "/admin/applications", "/admin/applications/1", "/admin/production-requests",

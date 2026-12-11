@@ -13,9 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// rcc is blanked rather than left to the application default, so the case below stays a case:
-// every API having a resource app is the goal, and the catalogue still has to cope with one that
-// does not yet. Its Try It Now API is blanked for the same reason.
+// Blanked so an API without a resource app stays covered
 @SpringBootTest(properties = {
     "apim.portal-url=" + WireMockPortalInitialise.PORTAL,
     "entra.resource-app-ids.slc=" + CatalogueIntegrationTest.SLC_RESOURCE_APP_ID,
@@ -85,8 +83,7 @@ class CatalogueIntegrationTest {
 
     @Test
     void one_api_should_link_to_its_page_in_the_developer_portal() throws Exception {
-        // The Try It Now API, not apim_api_name: that names the real API, which a sandbox
-        // consumer cannot call.
+        // The Try It Now API, as a sandbox consumer can't call the real one.
         mockMvc.perform(get(PATH + "/slc"))
             .andExpect(jsonPath("$.portalUrl").value(WireMockPortalInitialise.PORTAL
                 + "/api-details#api=try-it-now-slc"));

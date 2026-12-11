@@ -25,7 +25,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
-/** WireMock in place of API Management. From apim-subscription-key-demo in service-hmcts-springboot-demo. */
+/** WireMock in place of API Management. */
 public class WireMockApimInitialise implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
     public static final String RESOURCE_GROUP = "rg-sps-platform-sbox";
@@ -42,7 +42,7 @@ public class WireMockApimInitialise implements ApplicationContextInitializer<Con
         return WIREMOCK_APIM;
     }
 
-    /** A captured 200 from src/integrationTest/resources/__files, named for the subscription under test. */
+    /** A captured 200, named for the subscription under test. */
     public static ResponseDefinitionBuilder json(final String fixture, final String name) {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/json")
             .withBody(captured(fixture).replace("team-alpha", name));

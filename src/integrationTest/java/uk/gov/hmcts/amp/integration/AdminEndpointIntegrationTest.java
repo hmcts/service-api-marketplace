@@ -30,9 +30,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// No Notify key: recording a decision sends an email, and a key left in the environment would
+// send it for real to whoever these tests invent.
 @SpringBootTest(properties = {
     "admin.auth.tenant-id=99999999-8888-7777-6666-555555555555",
-    "admin.auth.audience=the-web-app"})
+    "admin.auth.audience=the-web-app",
+    "notify.api-key="})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = {TestContainersInitialise.class})
 class AdminEndpointIntegrationTest {

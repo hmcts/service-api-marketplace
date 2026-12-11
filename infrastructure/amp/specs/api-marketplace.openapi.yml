@@ -380,11 +380,11 @@ paths:
       summary: Record the decision on a production credentials request, for an admin
       description: >-
         Records what was decided as the request's status, with the message the
-        requester is given, who decided and when. Recording a decision again
-        replaces the one before it, so a request can move through `IN_REVIEW`
-        and be corrected afterwards. Nothing is issued here and nobody is
-        emailed: production credentials are still created by hand. Admins
-        only.
+        requester is given, who decided and when. The requester is emailed the
+        decision. Recording a decision again replaces the one before it, so a
+        request can move through `IN_REVIEW` and be corrected afterwards.
+        Nothing is issued here: production credentials are still created by
+        hand. Admins only.
       operationId: recordProductionRequestDecision
       tags: [admin, internal]
       security:
@@ -1702,7 +1702,8 @@ components:
       type: object
       description: >-
         What an admin decided about a request. The decision becomes the
-        request's status, and the message is shown on their request.
+        request's status, and the message is sent to the requester and shown
+        on their request.
       required: [decision]
       properties:
         decision:

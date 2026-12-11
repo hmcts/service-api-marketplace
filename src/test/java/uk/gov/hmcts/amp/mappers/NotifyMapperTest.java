@@ -1,9 +1,11 @@
 package uk.gov.hmcts.amp.mappers;
 
 import org.junit.jupiter.api.Test;
+import uk.gov.hmcts.amp.domain.Decision;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
 import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
+import uk.gov.hmcts.amp.notify.templates.ProductionRequestDecisionEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestPanelEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestMarketplaceEmail;
 
@@ -22,6 +24,8 @@ class NotifyMapperTest {
     private static final List<String> APIS =
         List.of("Scheduling and Listing Court Schedule", "Refdata Court Hearing Courthouses");
     private static final String INBOX = "api-marketplace-panel@hmcts.net";
+    private static final String DATA_ACCESS_TEAM = "DataAccessPanel@justice.gov.uk";
+    private static final String MARKETPLACE = "https://marketplace.example";
 
     private final NotifyMapper notifyMapper = new NotifyMapperImpl();
 
@@ -179,11 +183,59 @@ class NotifyMapperTest {
     }
 
     @Test
+    void the_decision_email_should_go_to_the_requester_with_what_they_were_told() {
+        ProductionRequestEntity decided = request();
+        decided.setDecisionMessage("Approved for the two APIs listed.");
+
+        ProductionRequestDecisionEmail email = decisionEmail(decided, Decision.APPROVED);
+
+        assertThat(email.getEmailAddress()).isEqualTo("ada.lovelace@hmcts.net");
+        assertThat(email.getTemplateId()).isEqualTo(ProductionRequestDecisionEmail.TEMPLATE_ID);
+        assertThat(email.getPersonalisation()).containsOnly(
+            Map.entry("application_name", "Case Viewer"),
+            Map.entry("reference", "AMP-ABCD2345"),
+            Map.entry("decision", "Approved"),
+            Map.entry("approved", "yes"),
+            Map.entry("more_information_needed", "no"),
+            Map.entry("has_message", "yes"),
+            Map.entry("message", "Approved for the two APIs listed."),
+            Map.entry("data_access_team_email", DATA_ACCESS_TEAM),
+            Map.entry("request_link", MARKETPLACE + "/account/production-credentials/AMP-ABCD2345"),
+            Map.entry("help_link", MARKETPLACE + "/help"));
+    }
+
+    @Test
+    void asking_for_more_should_set_only_its_own_paragraph_and_leave_approval_off() {
+        ProductionRequestEntity decided = request();
+        decided.setDecisionMessage("Tell us which courts you serve.");
+
+        assertThat(decisionEmail(decided, Decision.MORE_INFORMATION_NEEDED).getPersonalisation())
+            .containsEntry("decision", "More information needed")
+            .containsEntry("more_information_needed", "yes")
+            .containsEntry("approved", "no")
+            .containsEntry("has_message", "yes");
+    }
+
+    @Test
+    void decision_recorded_without_a_message_should_reach_notify_as_an_empty_placeholder() {
+        assertThat(decisionEmail(request(), Decision.IN_REVIEW).getPersonalisation())
+            .containsEntry("message", "")
+            .containsEntry("has_message", "no")
+            .containsEntry("decision", "In review");
+    }
+
+    private ProductionRequestDecisionEmail decisionEmail(final ProductionRequestEntity request,
+                                                         final Decision decision) {
+        return notifyMapper.toDecisionEmail(request, user(), decision, DATA_ACCESS_TEAM, MARKETPLACE);
+    }
+
+    @Test
     void every_personalisation_key_should_be_snake_case_as_the_templates_spell_them() {
         // Notify matches placeholders literally, so a near-miss name fails the send with a 400.
         Stream.of(notifyMapper.toConsumerEmail(request(), user(), APIS),
                 notifyMapper.toPanelEmail(request(), user(), APIS, INBOX),
-                notifyMapper.toMarketplaceEmail(request(), user(), APIS, INBOX))
+                notifyMapper.toMarketplaceEmail(request(), user(), APIS, INBOX),
+                decisionEmail(request(), Decision.APPROVED))
             .flatMap(email -> email.getPersonalisation().keySet().stream())
             .forEach(key -> assertThat(key).matches("[a-z][a-z0-9_]*"));
     }

@@ -6,10 +6,12 @@ import org.mapstruct.ReportingPolicy;
 import uk.gov.hmcts.amp.domain.CallVolume;
 import uk.gov.hmcts.amp.domain.DataCombined;
 import uk.gov.hmcts.amp.domain.DataRecipient;
+import uk.gov.hmcts.amp.domain.Decision;
 import uk.gov.hmcts.amp.domain.OrganisationType;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
 import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
+import uk.gov.hmcts.amp.notify.templates.ProductionRequestDecisionEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestPanelEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestMarketplaceEmail;
 
@@ -62,6 +64,19 @@ public interface NotifyMapper {
     @Mapping(target = "personalisation", ignore = true)
     ProductionRequestMarketplaceEmail toMarketplaceEmail(ProductionRequestEntity request, UserEntity user,
                                           List<String> apis, String inbox);
+
+    @Mapping(source = "user.email", target = "emailAddress")
+    @Mapping(source = "request.applicationName", target = "applicationName")
+    @Mapping(source = "request.reference", target = "reference")
+    @Mapping(source = "decision", target = "decision")
+    @Mapping(source = "request.decisionMessage", target = "decisionMessage")
+    @Mapping(source = "dataAccessTeamEmail", target = "dataAccessTeamEmail")
+    @Mapping(source = "marketplaceUrl", target = "marketplaceUrl")
+    @Mapping(target = "templateId", ignore = true)
+    @Mapping(target = "personalisation", ignore = true)
+    ProductionRequestDecisionEmail toDecisionEmail(ProductionRequestEntity request, UserEntity user,
+                                                   Decision decision, String dataAccessTeamEmail,
+                                                   String marketplaceUrl);
 
     // Enum.valueOf would reject every stored slug, such as "other-government".
     default CallVolume callVolume(final String slug) {

@@ -6,7 +6,7 @@ import java.util.List;
 
 @ConfigurationProperties(prefix = "notify")
 public record NotifyProperties(String apiKey, String baseUrl, List<String> reviewInboxes,
-                               List<String> ampTeamInboxes, String environmentName) {
+                               List<String> ampTeamInboxes, String environmentName, String marketplaceUrl) {
 
     private static final String PRODUCTION = "PROD";
 
@@ -25,6 +25,21 @@ public record NotifyProperties(String apiKey, String baseUrl, List<String> revie
 
     public List<String> ampTeam() {
         return inboxes(ampTeamInboxes);
+    }
+
+    /** The real inbox even where the emails themselves are redirected back to the requester. */
+    public String dataAccessTeam() {
+        final List<String> reviewers = reviewers();
+        return reviewers.isEmpty() ? "" : reviewers.get(0);
+    }
+
+    /** The web app the links in an email point at, without a trailing slash. */
+    public String marketplace() {
+        if (marketplaceUrl == null || marketplaceUrl.isBlank()) {
+            return "";
+        }
+        final String trimmed = marketplaceUrl.trim();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     private static List<String> inboxes(final List<String> configured) {

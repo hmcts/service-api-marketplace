@@ -1,6 +1,5 @@
 package uk.gov.hmcts.amp.domain;
 
-/** Which kind of organisation is asking, which is the first thing a reviewer triages on. */
 public enum OrganisationType implements Answer {
 
     HMCTS("hmcts", "HMCTS"),

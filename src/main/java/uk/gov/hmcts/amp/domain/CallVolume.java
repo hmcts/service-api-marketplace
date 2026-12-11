@@ -1,6 +1,5 @@
 package uk.gov.hmcts.amp.domain;
 
-/** How many calls a day a consumer expects to make once live. */
 public enum CallVolume implements Answer {
 
     LOW("low", "Low (under 1,000 calls per day)"),

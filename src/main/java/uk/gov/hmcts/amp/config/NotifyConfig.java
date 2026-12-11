@@ -17,7 +17,7 @@ public class NotifyConfig {
 
     private final NotifyProperties notifyProperties;
 
-    // Conditional so a test can register a client pointed at WireMock instead.
+    // Conditional so a test can supply its own client.
     @Bean
     @ConditionalOnMissingBean
     public NotificationClientApi notificationClient() {

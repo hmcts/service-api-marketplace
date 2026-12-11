@@ -6,14 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * One request in full, for the page that shows what was asked for. The list returns
- * ProductionAccessResponse instead: the account page renders only the reference, status and date,
- * and every answer it never shows would travel with it.
- *
- * <p>applicationName is the name as it stood when the request was made, so the request still reads
- * sensibly once the application it names has been deleted.
- */
+/** applicationName is copied at request time, so the request still reads once the application is deleted. */
 public record ProductionAccessDetail(String reference, String status, LocalDateTime submittedAt,
                                      String applicationName, String clientId, String organisation,
                                      LocalDate goLiveDate, String callVolume,

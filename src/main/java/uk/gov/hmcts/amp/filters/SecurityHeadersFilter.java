@@ -12,11 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Map;
 
-/**
- * Sets the OWASP-recommended security headers on every response, error responses included. The
- * service only ever answers JSON, so nothing it returns needs to load content, be framed, be read
- * cross-origin or be cached.
- */
+/** The strictest settings fit, as the service only answers JSON. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SecurityHeadersFilter extends OncePerRequestFilter {

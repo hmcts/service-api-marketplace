@@ -15,7 +15,7 @@ public class GraphConfig {
 
     private static final String GRAPH_SCOPE = "https://graph.microsoft.com/.default";
 
-    // Conditional so a test can register a client pointed at WireMock instead.
+    // Conditional so a test can supply its own client.
     @Bean
     @ConditionalOnMissingBean
     public GraphServiceClient graphServiceClient(final EntraProperties config) {

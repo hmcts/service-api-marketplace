@@ -11,7 +11,7 @@ import uk.gov.hmcts.amp.openapi.model.User;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 import uk.gov.hmcts.amp.services.UserService;
 
-/** The web app posts the claims of someone Entra has signed in; they are taken as given. */
+/** Claims arrive from an already signed-in session and are taken as given. */
 @Slf4j
 @RestController
 @RequiredArgsConstructor

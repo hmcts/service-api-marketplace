@@ -121,7 +121,7 @@ public class AdminService {
             : userRepository.findByEntraObjectId(decidedBy).map(AdminService::nameOf).orElse(null);
     }
 
-    /** An application's API titles in subscription order; a short code with no catalogue row names itself. */
+    // A short code with no catalogue row names itself.
     private List<String> apiTitles(final long applicationId) {
         final List<ApplicationApiEntity> subscriptions =
             applicationApiRepository.findByApplicationIdOrderBySubscribedAtAsc(applicationId);

@@ -9,7 +9,6 @@ import uk.gov.hmcts.amp.filters.TracingFilter;
 import uk.gov.hmcts.amp.repository.AuditEventRepository;
 import uk.gov.hmcts.amp.services.ClockService;
 
-/** Saves the audit_event row. Never throws. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -36,7 +35,7 @@ public class AuditWriter {
             event.setCorrelationId(MDC.get(TracingFilter.MDC_CORRELATION_ID));
             auditEvents.save(event);
         } catch (RuntimeException e) {
-            // This line is then the only copy of the entry; its timestamp is the time of the action.
+            // The only copy of the entry when the write fails.
             log.error("{}: action={} outcome={} status={} actor_oid={} target={} endpoint={} api={}",
                 NOT_SAVED, action, outcome(status), status, actor, details.target(), endpoint, details.api(), e);
         }

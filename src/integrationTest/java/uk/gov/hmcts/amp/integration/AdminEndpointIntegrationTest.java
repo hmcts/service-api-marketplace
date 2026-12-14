@@ -320,9 +320,9 @@ class AdminEndpointIntegrationTest {
     void an_admin_should_see_one_production_request_with_who_asked_and_every_answer() throws Exception {
         final UserEntity grace = users.findById(graceId).orElseThrow();
         final ApplicationEntity caseViewer = applications.save(application(grace, "Case Viewer", "client-1"));
-        applicationApis.save(api(caseViewer, "slc", "amp-user-case-viewer-slc"));
         final ProductionRequestEntity request =
             productionRequest(grace, caseViewer, "AMP-ABCD2345", "Northshire Police", NOW);
+        request.setApis(java.util.List.of("Scheduling and Listing Court Schedule"));
         request.setDataRequest("Daily hearing lists");
         request.setOrganisationType("other-government");
         request.setDataRecipients(java.util.List.of("own-team", "supplier"));

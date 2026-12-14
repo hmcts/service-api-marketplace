@@ -116,10 +116,8 @@ class AdminServiceTest {
         request.setCallVolume("medium");
         request.setDataRequest("Daily hearing lists");
         request.setDataRecipients(List.of("own-team"));
+        request.setApis(List.of("Court Schedule"));
         when(productionRequestRepository.findByReference("AMP-ABCD2345")).thenReturn(Optional.of(request));
-        when(applicationApiRepository.findByApplicationIdOrderBySubscribedAtAsc(10L))
-            .thenReturn(List.of(subscription("slc")));
-        when(marketplaceApiRepository.findAllById(any())).thenReturn(List.of(marketplaceApi("slc", "Court Schedule")));
 
         final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
 
@@ -133,15 +131,12 @@ class AdminServiceTest {
     }
 
     @Test
-    void request_whose_application_was_deleted_should_have_no_apis() {
-        when(productionRequestRepository.findByReference("AMP-ABCD2345"))
-            .thenReturn(Optional.of(request("AMP-ABCD2345", "Northshire Police")));
+    void request_whose_application_was_deleted_should_keep_the_apis_saved_with_it() {
+        final ProductionRequestEntity request = request("AMP-ABCD2345", "Northshire Police");
+        request.setApis(List.of("Court Schedule"));
+        when(productionRequestRepository.findByReference("AMP-ABCD2345")).thenReturn(Optional.of(request));
 
-        final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
-
-        assertThat(detail.applicationId()).isNull();
-        assertThat(detail.applicationName()).isEqualTo("Case Viewer");
-        assertThat(detail.apis()).isEmpty();
+        assertThat(service.getProductionRequest("AMP-ABCD2345").apis()).containsExactly("Court Schedule");
     }
 
     @Test

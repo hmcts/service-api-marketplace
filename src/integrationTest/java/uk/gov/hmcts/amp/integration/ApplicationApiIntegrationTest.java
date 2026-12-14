@@ -33,6 +33,8 @@ import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.CLIENT_ID;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubApplicationDelete;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubApplicationList;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRegistration;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRoleAssignment;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubServicePrincipals;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.wireMockGraph;
 
 /** Subscribing an application to one API, which is where application_api is written and removed. */
@@ -175,6 +177,30 @@ class ApplicationApiIntegrationTest {
         wireMockApim().verify(deleteRequestedFor(
             urlPathEqualTo(INSTANCE + "/subscriptions/" + subscriptionName)));
         assertThat(applicationApis.count()).isZero();
+    }
+
+    @Test
+    void the_application_should_list_its_apis_and_show_access_once_the_role_is_granted() throws Exception {
+        mockMvc.perform(subscribeTo("slc")).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/applications/" + CLIENT_ID).with(signedInAs(OWNER_OID)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.apis.length()").value(1))
+            .andExpect(jsonPath("$.apis[0].shortCode").value("slc"))
+            .andExpect(jsonPath("$.apis[0].title").value("Scheduling and Listing Court Schedule"))
+            .andExpect(jsonPath("$.apis[0].subscriptionName").value(subscriptionName))
+            .andExpect(jsonPath("$.apis[0].subscribedAt").isNotEmpty())
+            .andExpect(jsonPath("$.accessGranted").value(false));
+
+        stubServicePrincipals();
+        stubRoleAssignment();
+        mockMvc.perform(post("/applications/" + CLIENT_ID + "/roles").with(signedInAs(OWNER_OID))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"shortCode\":\"slc\"}"))
+            .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/applications").with(signedInAs(OWNER_OID)))
+            .andExpect(jsonPath("$[0].apis[0].shortCode").value("slc"))
+            .andExpect(jsonPath("$[0].accessGranted").value(true));
     }
 
     private RequestBuilder subscribeTo(final String shortCode) {

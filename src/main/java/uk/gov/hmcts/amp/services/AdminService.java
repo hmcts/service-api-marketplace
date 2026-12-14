@@ -107,7 +107,7 @@ public class AdminService {
             request.getSubmittedAt(),
             user == null ? null : new AdminApplicationSummary.Owner(user.getId(), nameOf(user), user.getEmail()),
             request.getOrganisation(), application == null ? null : application.getId(),
-            request.getApplicationName(), application == null ? List.of() : apiTitles(application.getId()),
+            request.getApplicationName(), request.getApis(),
             request.getGoLiveDate(), request.getCallVolume(), request.getDataRequest(),
             request.getProposedOutputs(), request.getOrganisationType(), request.getDataRecipients(),
             request.getDataRecipientsExplanation(), request.getDataCombined(),

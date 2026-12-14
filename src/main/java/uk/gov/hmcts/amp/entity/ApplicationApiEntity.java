@@ -38,5 +38,5 @@ public class ApplicationApiEntity {
 
     private LocalDateTime subscribedAt;
 
-    private LocalDateTime roleGrantedAt;
+    private boolean roleGranted;
 }

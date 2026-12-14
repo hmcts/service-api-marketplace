@@ -1643,10 +1643,7 @@ components:
           example: Custody listings feed
         apis:
           type: array
-          description: >-
-            The titles of the APIs the application held when the request was
-            submitted, as its emails listed them. Requests submitted before
-            these were saved show the application's current APIs.
+          description: The titles of the APIs the application held when the request was submitted
           items:
             type: string
             example: Scheduling and Listing Court Schedule

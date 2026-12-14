@@ -160,7 +160,7 @@ public class ApplicationService {
                                  final boolean granted) {
         try {
             applicationApis.findByApplicationIdAndShortCode(application.getId(), shortCode).ifPresent(row -> {
-                row.setRoleGrantedAt(granted ? LocalDateTime.ofInstant(clockService.now(), ZoneOffset.UTC) : null);
+                row.setRoleGranted(granted);
                 applicationApis.save(row);
             });
         } catch (final RuntimeException couldNotRecord) {
@@ -260,7 +260,7 @@ public class ApplicationService {
         final List<SubscribedApiResponse> listed = subscribed.stream()
             .map(row -> SubscribedApiResponse.from(row, titles.getOrDefault(row.getShortCode(), row.getShortCode())))
             .toList();
-        final boolean accessGranted = subscribed.stream().allMatch(row -> row.getRoleGrantedAt() != null);
+        final boolean accessGranted = subscribed.stream().allMatch(ApplicationApiEntity::isRoleGranted);
         return ApplicationResponse.from(entra.tenantId(), application, listed, accessGranted);
     }
 

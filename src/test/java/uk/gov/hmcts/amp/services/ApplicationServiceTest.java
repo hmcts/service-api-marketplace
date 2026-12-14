@@ -209,7 +209,7 @@ class ApplicationServiceTest {
         when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
         when(apis.findAll()).thenReturn(List.of(titled("slc", "Scheduling and Listing")));
         when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
-            .thenReturn(List.of(subscribed("slc", null), subscribed("pcd", null)));
+            .thenReturn(List.of(subscribed("slc", false), subscribed("pcd", false)));
 
         ApplicationResponse read = service.get(OID, CLIENT_ID);
 
@@ -225,45 +225,43 @@ class ApplicationServiceTest {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
         when(applications.findByUserIdOrderByCreatedAtAsc(1L)).thenReturn(List.of(owned(user)));
-        LocalDateTime granted = LocalDateTime.of(2026, 10, 15, 12, 5);
 
         when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
-            .thenReturn(List.of(subscribed("slc", granted), subscribed("pcd", null)));
+            .thenReturn(List.of(subscribed("slc", true), subscribed("pcd", false)));
         assertThat(service.list(OID)).singleElement().extracting("accessGranted").isEqualTo(false);
 
         when(applicationApis.findByApplicationIdOrderBySubscribedAtAsc(10L))
-            .thenReturn(List.of(subscribed("slc", granted), subscribed("pcd", granted)));
+            .thenReturn(List.of(subscribed("slc", true), subscribed("pcd", true)));
         assertThat(service.list(OID)).singleElement().extracting("accessGranted").isEqualTo(true);
     }
 
     @Test
-    void granting_access_should_record_when_the_role_was_granted() {
+    void granting_access_should_record_that_the_role_is_granted() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
         when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
         when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
-        when(clockService.now()).thenReturn(NOW);
-        ApplicationApiEntity row = subscribed("slc", null);
+        ApplicationApiEntity row = subscribed("slc", false);
         when(applicationApis.findByApplicationIdAndShortCode(10L, "slc")).thenReturn(Optional.of(row));
 
         service.grantAccess(OID, CLIENT_ID, "slc");
 
-        assertThat(row.getRoleGrantedAt()).isEqualTo(LocalDateTime.of(2026, 10, 15, 12, 0));
+        assertThat(row.isRoleGranted()).isTrue();
         verify(applicationApis).save(row);
     }
 
     @Test
-    void revoking_access_should_clear_when_the_role_was_granted() {
+    void revoking_access_should_record_that_the_role_is_no_longer_granted() {
         UserEntity user = signedIn();
         when(users.requireSignedIn(OID)).thenReturn(user);
         when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
         when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
-        ApplicationApiEntity row = subscribed("slc", LocalDateTime.of(2026, 10, 15, 12, 5));
+        ApplicationApiEntity row = subscribed("slc", true);
         when(applicationApis.findByApplicationIdAndShortCode(10L, "slc")).thenReturn(Optional.of(row));
 
         service.revokeAccess(OID, CLIENT_ID, "slc");
 
-        assertThat(row.getRoleGrantedAt()).isNull();
+        assertThat(row.isRoleGranted()).isFalse();
         verify(applicationApis).save(row);
     }
 
@@ -273,9 +271,8 @@ class ApplicationServiceTest {
         when(users.requireSignedIn(OID)).thenReturn(user);
         when(applications.findByClientId(CLIENT_ID)).thenReturn(Optional.of(owned(user)));
         when(apis.findById("slc")).thenReturn(Optional.of(api("slc", "app.read")));
-        when(clockService.now()).thenReturn(NOW);
         when(applicationApis.findByApplicationIdAndShortCode(10L, "slc"))
-            .thenReturn(Optional.of(subscribed("slc", null)));
+            .thenReturn(Optional.of(subscribed("slc", false)));
         doThrow(new IllegalStateException("database unavailable")).when(applicationApis).save(any());
 
         service.grantAccess(OID, CLIENT_ID, "slc");
@@ -289,13 +286,13 @@ class ApplicationServiceTest {
         return entity;
     }
 
-    private static ApplicationApiEntity subscribed(final String shortCode, final LocalDateTime roleGrantedAt) {
+    private static ApplicationApiEntity subscribed(final String shortCode, final boolean roleGranted) {
         ApplicationApiEntity row = new ApplicationApiEntity();
         row.setShortCode(shortCode);
         row.setProductId("product-" + shortCode);
         row.setSubscriptionName("amp-user001-case-viewer-" + shortCode);
         row.setSubscribedAt(LocalDateTime.of(2026, 10, 15, 12, 0));
-        row.setRoleGrantedAt(roleGrantedAt);
+        row.setRoleGranted(roleGranted);
         return row;
     }
 

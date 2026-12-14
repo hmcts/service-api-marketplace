@@ -23,6 +23,8 @@
 #   OTHER_AUDIENCE            the other API's audience (S7)
 #   OTHER_CLIENT_ID           a client holding ROLE on the other API but not on this one (S7, S9)
 #   OTHER_CLIENT_SECRET
+#   TOKEN                     a token to use instead of getting one for CLIENT_ID, e.g. one from
+#                             another environment to see the gateway refuse it
 #   EXPIRED_TOKEN             a token for AUDIENCE (S6). Each run prints its own, ready to paste in;
 #                             S6 fails until that token expires, then passes
 #   ROLE                      role the client must hold, default app.read
@@ -95,7 +97,7 @@ b64url_decode () {
 echo "Running against $ENVIRONMENT: $BASE (tenant $TENANT, audience $AUDIENCE)"
 echo "Responses saved in $OUT"
 
-TOKEN=$(token_for "$AUDIENCE")
+TOKEN=${TOKEN:-$(token_for "$AUDIENCE")}
 [ -n "$TOKEN" ] || die "Could not get a token for $AUDIENCE with CLIENT_ID $CLIENT_ID"
 IFS=. read -r JWT_HEADER JWT_PAYLOAD JWT_SIG <<<"$TOKEN"
 has_role "$TOKEN" \

@@ -63,6 +63,10 @@ public class ProductionRequestEntity {
     @Column(columnDefinition = "text[]")
     private List<String> dataRecipients;
 
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(columnDefinition = "text[]")
+    private List<String> apis;
+
     private String dataRecipientsExplanation;
 
     private String dataCombined;

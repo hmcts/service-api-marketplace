@@ -107,12 +107,20 @@ public class AdminService {
             request.getSubmittedAt(),
             user == null ? null : new AdminApplicationSummary.Owner(user.getId(), nameOf(user), user.getEmail()),
             request.getOrganisation(), application == null ? null : application.getId(),
-            request.getApplicationName(), application == null ? List.of() : apiTitles(application.getId()),
+            request.getApplicationName(), requestedApis(request, application),
             request.getGoLiveDate(), request.getCallVolume(), request.getDataRequest(),
             request.getProposedOutputs(), request.getOrganisationType(), request.getDataRecipients(),
             request.getDataRecipientsExplanation(), request.getDataCombined(),
             request.getDataCombinedDescription(), request.getDecisionMessage(),
             whoDecided(request.getDecidedBy()), request.getDecidedAt());
+    }
+
+    // Requests submitted before the APIs were saved with them show the application's current APIs.
+    private List<String> requestedApis(final ProductionRequestEntity request, final ApplicationEntity application) {
+        if (request.getApis() != null) {
+            return request.getApis();
+        }
+        return application == null ? List.of() : apiTitles(application.getId());
     }
 
     /** An object id belonging to nobody reads as undecided rather than as a blank name. */

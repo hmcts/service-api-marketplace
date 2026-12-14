@@ -2,6 +2,7 @@ package uk.gov.hmcts.amp.services;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -148,6 +149,20 @@ class ProductionRequestServiceTest {
 
         verify(notifyMapper).toConsumerEmail(any(), any(),
             eq(List.of("Refdata Court Hearing Courthouses", "Scheduling and Listing Court Schedule")));
+    }
+
+    @Test
+    void the_request_should_be_saved_with_the_apis_its_emails_list() {
+        UserEntity user = signedIn();
+        givenRequestWillBeRecorded(user);
+        when(apis.findAll()).thenReturn(List.of(api("slc", "Scheduling and Listing Court Schedule")));
+        when(applicationApis.findByApplicationId(10L)).thenReturn(List.of(subscription("slc")));
+
+        service.create(OID, form());
+
+        ArgumentCaptor<ProductionRequestEntity> saved = ArgumentCaptor.forClass(ProductionRequestEntity.class);
+        verify(requests).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getApis()).containsExactly("Scheduling and Listing Court Schedule");
     }
 
     @Test

@@ -77,11 +77,13 @@ public class ProductionRequestService {
         final UserEntity user = users.requireSignedIn(callerObjectId);
         final ApplicationEntity application = requireOwned(user, request.clientId());
         requireNoRequestYet(application.getId(), application.getName());
-        final ProductionRequestEntity saved = requests.saveAndFlush(record(user, application, request));
+        final List<String> subscribed = subscribedApis(application);
+        final ProductionRequestEntity entity = record(user, application, request);
+        entity.setApis(subscribed);
+        final ProductionRequestEntity saved = requests.saveAndFlush(entity);
         log.info("Production request {} for application {} by userId {}",
             saved.getReference(), application.getClientId(), user.getId());
 
-        final List<String> subscribed = subscribedApis(application);
         sendEmailToConsumer(user, saved, subscribed);
         sendEmailToPanel(user, saved, subscribed);
         sendEmailToMarketplace(user, saved, subscribed);

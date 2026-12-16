@@ -47,6 +47,9 @@ public class EntraAppRegistrationService {
 
     // Graph's answer when the service principal hasn't replicated yet.
     private static final String NOT_YET_REPLICATED = "Not a valid reference update";
+    // Graph's answers when the application already holds the role.
+    private static final List<String> ALREADY_ASSIGNED = List.of(
+        "Permission being assigned already exists", "EntitlementGrant entry already exists");
 
     private final GraphServiceClient graph;
     private final EntraProperties config;
@@ -225,8 +228,9 @@ public class EntraAppRegistrationService {
             "No service principal for the API " + resourceAppId);
 
         UUID roleId = appRoleId(apiPrincipalId, roleValue);
+        boolean assigned;
         try {
-            metrics.run(GRAPH, "grant_role", () -> assignRole(consumerPrincipalId, apiPrincipalId, roleId));
+            assigned = metrics.time(GRAPH, "grant_role", () -> assignRole(consumerPrincipalId, apiPrincipalId, roleId));
         } catch (final ApiException e) {
             // Already holding the role is the state the caller asked for.
             if (holds(consumerPrincipalId, apiPrincipalId, roleId)) {
@@ -235,11 +239,16 @@ public class EntraAppRegistrationService {
             }
             throw assignmentRefused(e);
         }
-        log.info("Granted {} on {} to application {}", roleValue, resourceAppId, consumerClientId);
+        if (assigned) {
+            log.info("Granted {} on {} to application {}", roleValue, resourceAppId, consumerClientId);
+        } else {
+            log.info("Application {} already holds {} on {}", consumerClientId, roleValue, resourceAppId);
+        }
     }
 
     // Only the replication-lag refusal is retried; it clears within seconds.
-    private void assignRole(final String consumerPrincipalId, final String apiPrincipalId, final UUID roleId) {
+    // False when Graph says the role is already held: reading it back can lag, so Graph's word is taken.
+    private boolean assignRole(final String consumerPrincipalId, final String apiPrincipalId, final UUID roleId) {
         for (int attempt = 1; ; attempt++) {
             AppRoleAssignment assignment = new AppRoleAssignment();
             assignment.setPrincipalId(UUID.fromString(consumerPrincipalId));
@@ -247,8 +256,11 @@ public class EntraAppRegistrationService {
             assignment.setAppRoleId(roleId);
             try {
                 graph.servicePrincipals().byServicePrincipalId(apiPrincipalId).appRoleAssignedTo().post(assignment);
-                return;
+                return true;
             } catch (final ApiException e) {
+                if (alreadyAssigned(e)) {
+                    return false;
+                }
                 if (!notYetReplicated(e) || attempt >= config.maxAttempts()) {
                     throw e;
                 }
@@ -257,6 +269,13 @@ public class EntraAppRegistrationService {
                 pause(config.retryDelayMillis());
             }
         }
+    }
+
+    private static boolean alreadyAssigned(final ApiException refusal) {
+        int status = refusal.getResponseStatusCode();
+        String message = refusal.getMessage();
+        return (status == HttpStatus.BAD_REQUEST.value() || status == HttpStatus.CONFLICT.value())
+            && message != null && ALREADY_ASSIGNED.stream().anyMatch(message::contains);
     }
 
     private static boolean notYetReplicated(final ApiException refusal) {

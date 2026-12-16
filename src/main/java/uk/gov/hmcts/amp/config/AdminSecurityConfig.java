@@ -30,9 +30,9 @@ public class AdminSecurityConfig {
         "/production-requests", "/production-requests/**",
         "/apim/subscription-keys", "/apim/subscription-keys/**",
         "/notify-test"};
-    // CSRF only: the open chain gets whatever the admin and signed-in chains (orders 1 and 2) don't
-    // match. Who may call what is set by each chain's authorizeHttpRequests, not by this.
-    static final String REMAINING_PATHS = "/**";
+    // CSRF only: the open chain skips the CSRF check on all paths that reach it (the admin and
+    // signed-in chains, orders 1 and 2, take theirs first). Access is set by authorizeHttpRequests.
+    static final String ALL_PATHS = "/**";
     // A slow key fetch refuses the call rather than holding it while Entra answers.
     private static final Duration KEY_FETCH_TIMEOUT = Duration.ofSeconds(3);
 
@@ -95,7 +95,7 @@ public class AdminSecurityConfig {
     public SecurityFilterChain openFilterChain(final HttpSecurity http) {
         return http
             // Stateless API: no cookie or session for a forged request to ride on.
-            .csrf(csrf -> csrf.ignoringRequestMatchers(REMAINING_PATHS))
+            .csrf(csrf -> csrf.ignoringRequestMatchers(ALL_PATHS))
             // Already set on every response, error responses included.
             .headers(headers -> headers.disable())
             .authorizeHttpRequests(request -> request.anyRequest().permitAll())

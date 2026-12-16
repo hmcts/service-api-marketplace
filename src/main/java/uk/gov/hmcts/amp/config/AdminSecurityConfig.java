@@ -30,6 +30,8 @@ public class AdminSecurityConfig {
         "/production-requests", "/production-requests/**",
         "/apim/subscription-keys", "/apim/subscription-keys/**",
         "/notify-test"};
+    // Everything the admin and signed-in chains don't match: health, catalogue, API docs.
+    static final String OPEN_PATHS = "/**";
     // A slow key fetch refuses the call rather than holding it while Entra answers.
     private static final Duration KEY_FETCH_TIMEOUT = Duration.ofSeconds(3);
 
@@ -69,7 +71,7 @@ public class AdminSecurityConfig {
                                                    final EntraTokenDecoder tokens) throws Exception {
         http.securityMatcher(SIGNED_IN_PATHS)
             // Stateless API: no cookie or session for a forged request to ride on.
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf.ignoringRequestMatchers(SIGNED_IN_PATHS))
             // Already set on every response, error responses included.
             .headers(headers -> headers.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -92,7 +94,7 @@ public class AdminSecurityConfig {
     public SecurityFilterChain openFilterChain(final HttpSecurity http) {
         return http
             // Stateless API: no cookie or session for a forged request to ride on.
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf.ignoringRequestMatchers(OPEN_PATHS))
             // Already set on every response, error responses included.
             .headers(headers -> headers.disable())
             .authorizeHttpRequests(request -> request.anyRequest().permitAll())

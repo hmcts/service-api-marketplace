@@ -10,6 +10,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
@@ -134,19 +136,29 @@ class EntraAppRegistrationServiceTest {
         assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
     }
 
-    @Test
-    void granting_a_role_the_application_already_holds_should_count_as_granted() {
+    @ParameterizedTest
+    @CsvSource({
+        "400, Permission being assigned already exists on the object.",
+        "409, Permission being assigned already exists on the object.",
+        "400, EntitlementGrant entry already exists.",
+    })
+    void granting_a_role_the_application_already_holds_should_count_as_granted(final int status,
+                                                                               final String message) {
         stubServicePrincipalLookups();
         stubApiRoles();
-        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(400,
-            "Permission being assigned already exists on the object")));
-        stubAssignments("""
-            {"value":[{"id":"assign-1","appRoleId":"%s","resourceId":"%s"}]}"""
-            .formatted(ROLE_ID, API_SP_ID));
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(status, message)));
+        // Reading it back can lag behind the grant, so it must not be needed.
+        stubAssignments("{\"value\":[]}");
 
         service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
 
         mockEntra.verify(1, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+        mockEntra.verify(0, getRequestedFor(
+            urlPathEqualTo("/servicePrincipals/" + CONSUMER_SP_ID + "/appRoleAssignments")));
+        // Not a failure, so the dependency alert does not fire.
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
+        assertThat(registry.find(DependencyMetrics.CALLS).tag("operation", "grant_role")
+            .tag("outcome", "client_error").timer()).isNull();
     }
 
     @Test

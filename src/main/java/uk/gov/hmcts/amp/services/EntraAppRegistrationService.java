@@ -45,8 +45,9 @@ public class EntraAppRegistrationService {
         T call();
     }
 
-    // Graph's answer when the service principal hasn't replicated yet.
+    // Graph's answers while a new service principal hasn't replicated yet: a 400, or a 404 for the directory.
     private static final String NOT_YET_REPLICATED = "Not a valid reference update";
+    private static final String DIRECTORY_NOT_YET_READABLE = "Unable to read the company information";
     // Graph's answers when the application already holds the role.
     private static final List<String> ALREADY_ASSIGNED = List.of(
         "Permission being assigned already exists", "EntitlementGrant entry already exists");
@@ -279,8 +280,13 @@ public class EntraAppRegistrationService {
     }
 
     private static boolean notYetReplicated(final ApiException refusal) {
-        return refusal.getResponseStatusCode() == HttpStatus.BAD_REQUEST.value()
-            && refusal.getMessage() != null && refusal.getMessage().contains(NOT_YET_REPLICATED);
+        int status = refusal.getResponseStatusCode();
+        String message = refusal.getMessage();
+        if (message == null) {
+            return false;
+        }
+        return status == HttpStatus.BAD_REQUEST.value() && message.contains(NOT_YET_REPLICATED)
+            || status == HttpStatus.NOT_FOUND.value() && message.contains(DIRECTORY_NOT_YET_READABLE);
     }
 
     // Nothing to remove is not a failure: it's the state the caller asked for.

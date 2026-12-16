@@ -184,6 +184,38 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void grant_should_be_assigned_again_while_graph_cannot_read_the_new_service_principal_yet() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("directory")
+            .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("readable")
+            .willReturn(graphError(404, "Unable to read the company information from the directory.")));
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("directory")
+            .whenScenarioStateIs("readable").willReturn(json("{\"id\":\"assignment-1\"}")));
+
+        service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
+        assertThat(registry.find(DependencyMetrics.CALLS).tag("operation", "grant_role")
+            .tag("outcome", "not_found").timer()).isNull();
+    }
+
+    @Test
+    void any_other_not_found_on_the_grant_should_not_be_assigned_again() {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).willReturn(graphError(404,
+            "Resource does not exist or one of its queried reference-property objects are not present.")));
+        stubAssignments("{\"value\":[]}");
+
+        assertThatThrownBy(() -> service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read"))
+            .isInstanceOf(ResponseStatusException.class);
+
+        mockEntra.verify(1, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+    }
+
+    @Test
     void refused_grant_the_application_does_not_hold_should_still_fail() {
         stubServicePrincipalLookups();
         stubApiRoles();

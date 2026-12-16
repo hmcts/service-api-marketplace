@@ -43,5 +43,14 @@
     <packageUrl regex="true">^pkg:maven/io\.opentelemetry/.*@.*$</packageUrl>
     <cve>CVE-2026-54285</cve>
   </suppress>
+  <!--CVE-2026-109461 is in MSAL for Node.js (@azure/msal-node), fixed in 7.1.0. NVD scopes it to
+      target_sw node.js, but the blanket microsoft:authentication_library CPE also matches the Java
+      msal4j, whose releases are on a 1.x line - no msal4j version can satisfy "< 7.1.0", so a bump
+      would never clear it. Pulled in transitively by azure-identity.-->
+  <suppress>
+    <notes>CVE-2026-109461 affects MSAL for Node.js, not the Java msal4j library</notes>
+    <packageUrl regex="true">^pkg:maven/com\.microsoft\.azure/msal4j.*@.*$</packageUrl>
+    <cve>CVE-2026-109461</cve>
+  </suppress>
   <!--End of false positives section -->
 </suppressions>

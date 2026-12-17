@@ -72,7 +72,7 @@ notify:
   marketplace-url: ${MARKETPLACE_WEB_URL:https://amp-marketplace-web.sandbox.platform.hmcts.net}
 
 entra:
-  max-attempts: ${ENTRA_MAX_ATTEMPTS:6}
+  max-attempts: ${ENTRA_MAX_ATTEMPTS:10}
   retry-delay-millis: ${ENTRA_RETRY_DELAY_MILLIS:500}
   tenant-id: ${ENTRA_TENANT_ID:d44f885c-4fac-47bf-afde-d7d861ec4d7b}
   # The app id is a token audience, so it's public config, not a secret. Blank refuses grants with a 503.

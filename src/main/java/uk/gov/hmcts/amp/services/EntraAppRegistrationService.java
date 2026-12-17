@@ -45,8 +45,11 @@ public class EntraAppRegistrationService {
         T call();
     }
 
-    // Graph's answer when the service principal hasn't replicated yet.
-    private static final String NOT_YET_REPLICATED = "Not a valid reference update";
+    // Graph's 400s while a new application or service principal has not replicated, or a write is settling.
+    private static final List<String> NOT_YET_REPLICATED = List.of("Not a valid reference update",
+        "Unable to read the company information from the directory", "concurrent requests being made");
+    // Each wait doubles, up to this many times the first.
+    private static final int MAX_DELAY_MULTIPLE = 4;
     // Graph's answers when the application already holds the role.
     private static final List<String> ALREADY_ASSIGNED = List.of(
         "Permission being assigned already exists", "EntitlementGrant entry already exists");
@@ -246,7 +249,7 @@ public class EntraAppRegistrationService {
         }
     }
 
-    // Only the replication-lag refusal is retried; it clears within seconds.
+    // Only replication lag is retried; it clears within seconds. A 403 is a missing permission, so it is not.
     // False when Graph says the role is already held: reading it back can lag, so Graph's word is taken.
     private boolean assignRole(final String consumerPrincipalId, final String apiPrincipalId, final UUID roleId) {
         for (int attempt = 1; ; attempt++) {
@@ -264,9 +267,9 @@ public class EntraAppRegistrationService {
                 if (!notYetReplicated(e) || attempt >= config.maxAttempts()) {
                     throw e;
                 }
-                log.warn("Graph does not know service principal {} yet; assigning the role again ({}/{})",
+                log.info("Graph does not know service principal {} yet; assigning the role again ({}/{})",
                     consumerPrincipalId, attempt, config.maxAttempts());
-                pause(config.retryDelayMillis());
+                pause(delayBefore(attempt + 1));
             }
         }
     }
@@ -279,8 +282,24 @@ public class EntraAppRegistrationService {
     }
 
     private static boolean notYetReplicated(final ApiException refusal) {
-        return refusal.getResponseStatusCode() == HttpStatus.BAD_REQUEST.value()
-            && refusal.getMessage() != null && refusal.getMessage().contains(NOT_YET_REPLICATED);
+        int status = refusal.getResponseStatusCode();
+        String message = refusal.getMessage();
+        return status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.TOO_MANY_REQUESTS.value()
+            || status >= HttpStatus.INTERNAL_SERVER_ERROR.value()
+            || status == HttpStatus.BAD_REQUEST.value() && message != null
+                && NOT_YET_REPLICATED.stream().anyMatch(message::contains);
+    }
+
+    // On a new application a 403 is lag too: its ownership replicates after it is created.
+    // A service principal lookup that finds nothing is the same lag. Anything else is final.
+    private static boolean worthRetrying(final RuntimeException failure) {
+        if (failure instanceof ApiException refusal) {
+            return refusal.getResponseStatusCode() == HttpStatus.FORBIDDEN.value() || notYetReplicated(refusal);
+        }
+        if (failure instanceof ResponseStatusException refusal) {
+            return refusal.getStatusCode() == HttpStatus.NOT_FOUND;
+        }
+        return true;
     }
 
     // Nothing to remove is not a failure: it's the state the caller asked for.
@@ -396,19 +415,28 @@ public class EntraAppRegistrationService {
                 return call.call();
             } catch (final RuntimeException e) {
                 lastFailure = e;
-                log.warn("Graph call '{}' failed on attempt {}/{}: {}", description, attempt, config.maxAttempts(),
+                if (!worthRetrying(e)) {
+                    log.warn("Graph call '{}' failed and will not be retried: {}", description, e.getMessage());
+                    break;
+                }
+                log.info("Graph call '{}' failed on attempt {}/{}: {}", description, attempt, config.maxAttempts(),
                     e.getMessage());
                 if (attempt < config.maxAttempts()) {
-                    pause(config.retryDelayMillis());
+                    pause(delayBefore(attempt + 1));
                 }
             }
         }
-        log.error("Graph call '{}' did not succeed after {} attempts.", description, config.maxAttempts(), lastFailure);
+        log.error("Graph call '{}' did not succeed.", description, lastFailure);
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
             "Could not register the application. Please try again.", lastFailure);
     }
 
-    private void pause(final int millis) {
+    private long delayBefore(final int attempt) {
+        long first = config.retryDelayMillis();
+        return Math.min(first << Math.min(attempt - 2, 30), first * MAX_DELAY_MULTIPLE);
+    }
+
+    private void pause(final long millis) {
         try {
             Thread.sleep(millis);
         } catch (final InterruptedException e) {

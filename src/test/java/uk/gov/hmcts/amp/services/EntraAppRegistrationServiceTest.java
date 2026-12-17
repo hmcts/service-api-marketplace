@@ -183,6 +183,24 @@ class EntraAppRegistrationServiceTest {
             .tag("outcome", "client_error").timer()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"400, Unable to read the company information from the directory.",
+        "404, Resource does not exist or one of its queried reference-property objects are not present."})
+    void grant_should_be_assigned_again_while_graph_is_still_replicating(final int status, final String message) {
+        stubServicePrincipalLookups();
+        stubApiRoles();
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("replication")
+            .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("replicated")
+            .willReturn(graphError(status, message)));
+        mockEntra.stubFor(post(urlPathEqualTo(ASSIGNED_TO)).inScenario("replication")
+            .whenScenarioStateIs("replicated").willReturn(json("{\"id\":\"assignment-1\"}")));
+
+        service.grantApiAccess(CLIENT_ID, API_CLIENT_ID, "app.read");
+
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(ASSIGNED_TO)));
+        assertThat(calls("graph", "grant_role", "success")).isEqualTo(1);
+    }
+
     @Test
     void refused_grant_the_application_does_not_hold_should_still_fail() {
         stubServicePrincipalLookups();
@@ -501,6 +519,36 @@ class EntraAppRegistrationServiceTest {
             .hasMessageContaining("Could not register the application");
 
         mockEntra.verify(ATTEMPTS, postRequestedFor(urlPathEqualTo("/servicePrincipals")));
+    }
+
+    @Test
+    void refusal_that_is_not_replication_lag_should_not_be_retried() {
+        stubCreateApplication();
+        mockEntra.stubFor(post(urlPathEqualTo("/servicePrincipals")).willReturn(json("{\"id\":\"sp-1\"}")));
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword"))
+            .willReturn(graphError(400, "Invalid value specified for property 'displayName'.")));
+        mockEntra.stubFor(delete(urlPathMatching("/applications/.*")).willReturn(aResponse().withStatus(204)));
+
+        assertThatThrownBy(() -> service.register("Team Alpha", List.of()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        mockEntra.verify(1, postRequestedFor(urlPathEqualTo("/applications/" + OBJECT_ID + "/addPassword")));
+    }
+
+    @Test
+    void new_applications_403_should_be_retried_as_its_ownership_replicates() {
+        stubCreateApplication();
+        mockEntra.stubFor(post(urlPathEqualTo("/servicePrincipals")).inScenario("ownership")
+            .whenScenarioStateIs(STARTED).willSetStateTo("replicated")
+            .willReturn(graphError(403, "When using this permission, the backing application of the service "
+                + "principal being created must in the local tenant")));
+        mockEntra.stubFor(post(urlPathEqualTo("/servicePrincipals")).inScenario("ownership")
+            .whenScenarioStateIs("replicated").willReturn(json("{\"id\":\"sp-1\"}")));
+        stubAddPassword();
+
+        assertThat(service.register("Team Alpha", List.of()).clientId()).isEqualTo(CLIENT_ID);
+
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo("/servicePrincipals")));
     }
 
     @Test

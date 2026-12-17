@@ -103,6 +103,11 @@ variable "no_telemetry_alert_enabled" {
   default     = false
 }
 
+variable "alerts_paused" {
+  description = "Keep the alert rules and the web health test but switch them off, for an environment where the apps are not deployed yet"
+  default     = false
+}
+
 variable "alert_only_in_cluster_hours" {
   description = "Only raise the web-unreachable and no-telemetry alerts while the platform runs non-prod clusters (weekdays 07:00 to 19:00 UTC)"
   default     = false

@@ -11,9 +11,11 @@ apim_service_name    = "sps-api-mgmt-prod"
 log_analytics_retention_days = 90
 log_analytics_daily_quota_gb = 5
 
-# health check and the no-telemetry alert would fire every 15 minutes. Turn back on at go-live.
-service_alerts_enabled     = false
-no_telemetry_alert_enabled = false
+# The apps are not deployed in prod yet, so the alerts are kept but switched off.
+# The resource group's delete lock stops them being removed. Remove alerts_paused at go-live.
+service_alerts_enabled     = true
+no_telemetry_alert_enabled = true
+alerts_paused              = true
 
 pgsql_version = "18"
 pgsql_sku     = "GP_Standard_D2ds_v5"

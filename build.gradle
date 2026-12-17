@@ -234,7 +234,7 @@ dependencies {
 
   implementation 'uk.gov.service.notify:notifications-java-client:6.2.1-RELEASE'
 
-  testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
+  testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
 
   implementation 'net.logstash.logback:logstash-logback-encoder:9.0'
 

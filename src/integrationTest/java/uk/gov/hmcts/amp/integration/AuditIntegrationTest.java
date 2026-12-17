@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -161,6 +162,27 @@ class AuditIntegrationTest {
             .containsEntry("action", "ADMIN_USER_VIEWED")
             .containsEntry("target", OID)
             .containsEntry("endpoint", "GET /admin/users/lookup/{userId}");
+    }
+
+    @Test
+    void an_admin_deciding_a_production_request_should_save_a_row_for_the_request() throws Exception {
+        signIn();
+        markRows();
+
+        mockMvc.perform(post("/admin/production-requests/AMP-NOTHERE1/decision")
+                .with(jwt().jwt(token -> token.claim("oid", OID))
+                    .authorities(new SimpleGrantedAuthority("ROLE_amp_admin")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"decision\": \"APPROVED\"}"))
+            .andExpect(status().isNotFound());
+
+        assertThat(newRows()).singleElement().satisfies(row -> assertThat(fields(row))
+            .containsEntry("action", "ADMIN_PRODUCTION_REQUEST_DECIDED")
+            .containsEntry("actor_oid", OID)
+            .containsEntry("target", "AMP-NOTHERE1")
+            .containsEntry("outcome", "FAILURE")
+            .containsEntry("status", "404")
+            .containsEntry("endpoint", "POST /admin/production-requests/{reference}/decision"));
     }
 
     @Test

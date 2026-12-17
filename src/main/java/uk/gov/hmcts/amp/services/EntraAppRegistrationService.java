@@ -45,8 +45,8 @@ public class EntraAppRegistrationService {
         T call();
     }
 
-    // Graph's 400s while a new application or service principal is still replicating, or a write settles.
-    private static final List<String> STILL_SETTLING = List.of("Not a valid reference update",
+    // Graph's 400s while a new application or service principal has not replicated, or a write is settling.
+    private static final List<String> NOT_YET_REPLICATED = List.of("Not a valid reference update",
         "Unable to read the company information from the directory", "concurrent requests being made");
     // Each wait doubles up to this many times the first, so the retries stay inside the caller's timeout.
     private static final int MAX_DELAY_MULTIPLE = 4;
@@ -264,7 +264,7 @@ public class EntraAppRegistrationService {
                 if (alreadyAssigned(e)) {
                     return false;
                 }
-                if (!stillSettling(e) || attempt >= config.maxAttempts()) {
+                if (!notYetReplicated(e) || attempt >= config.maxAttempts()) {
                     throw e;
                 }
                 log.info("Graph does not know service principal {} yet; assigning the role again ({}/{})",
@@ -281,20 +281,20 @@ public class EntraAppRegistrationService {
             && message != null && ALREADY_ASSIGNED.stream().anyMatch(message::contains);
     }
 
-    private static boolean stillSettling(final ApiException refusal) {
+    private static boolean notYetReplicated(final ApiException refusal) {
         int status = refusal.getResponseStatusCode();
         String message = refusal.getMessage();
         return status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.TOO_MANY_REQUESTS.value()
             || status >= HttpStatus.INTERNAL_SERVER_ERROR.value()
             || status == HttpStatus.BAD_REQUEST.value() && message != null
-                && STILL_SETTLING.stream().anyMatch(message::contains);
+                && NOT_YET_REPLICATED.stream().anyMatch(message::contains);
     }
 
     // On a new application a 403 is lag too: its ownership replicates after it is created.
     // A service principal lookup that finds nothing is the same lag. Anything else is final.
     private static boolean worthRetrying(final RuntimeException failure) {
         if (failure instanceof ApiException refusal) {
-            return refusal.getResponseStatusCode() == HttpStatus.FORBIDDEN.value() || stillSettling(refusal);
+            return refusal.getResponseStatusCode() == HttpStatus.FORBIDDEN.value() || notYetReplicated(refusal);
         }
         if (failure instanceof ResponseStatusException refusal) {
             return refusal.getStatusCode() == HttpStatus.NOT_FOUND;

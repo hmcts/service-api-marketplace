@@ -48,7 +48,7 @@ public class EntraAppRegistrationService {
     // Graph's 400s while a new application or service principal has not replicated, or a write is settling.
     private static final List<String> NOT_YET_REPLICATED = List.of("Not a valid reference update",
         "Unable to read the company information from the directory", "concurrent requests being made");
-    // Each wait doubles up to this many times the first, so the retries stay inside the caller's timeout.
+    // Each wait doubles, up to this many times the first.
     private static final int MAX_DELAY_MULTIPLE = 4;
     // Graph's answers when the application already holds the role.
     private static final List<String> ALREADY_ASSIGNED = List.of(

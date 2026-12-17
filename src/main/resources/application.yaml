@@ -72,7 +72,6 @@ notify:
   marketplace-url: ${MARKETPLACE_WEB_URL:https://amp-marketplace-web.sandbox.platform.hmcts.net}
 
 entra:
-  # Waits of 0.5, 1, 2, 2 and 2 seconds between attempts.
   max-attempts: ${ENTRA_MAX_ATTEMPTS:6}
   retry-delay-millis: ${ENTRA_RETRY_DELAY_MILLIS:500}
   tenant-id: ${ENTRA_TENANT_ID:d44f885c-4fac-47bf-afde-d7d861ec4d7b}

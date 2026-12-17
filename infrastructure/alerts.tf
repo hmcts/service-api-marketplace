@@ -93,7 +93,7 @@ resource "azurerm_application_insights_standard_web_test" "web_health" {
   description             = "GET /health on the web from three locations every 5 minutes."
   frequency               = 300
   timeout                 = 30
-  enabled                 = true
+  enabled                 = !var.alerts_paused
   retry_enabled           = true
   geo_locations           = ["emea-gb-db3-azr", "emea-ru-msa-edge", "emea-nl-ams-azr"]
 
@@ -122,6 +122,7 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "service" {
   location             = var.location
   scopes               = [module.application_insights.id]
   severity             = each.value.severity
+  enabled              = !var.alerts_paused
   evaluation_frequency = "PT15M"
   window_duration      = "PT15M"
 

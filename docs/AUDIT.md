@@ -1,6 +1,6 @@
 # Audit
 
-The service records one audit entry for every consumer action that creates, changes, reveals or removes something, and for every admin read of other users' data: who did it, what to, and whether it worked. Entries are rows in the `audit_event` table in the marketplace database, kept for six years. The design decisions are on Confluence: [Audit design for the API Marketplace](https://hmcts.atlassian.net/wiki/spaces/AMP/pages/389775861/Audit+design+for+the+API+Marketplace).
+The service records one audit entry for every consumer action that creates, changes, reveals or removes something, and for every admin read of other users' data: who did it, what to, and whether it worked. Entries are rows in the `audit_event` table in the marketplace database, kept for six years. The design decisions are on Confluence: [Auditing](https://hmcts.atlassian.net/wiki/spaces/AMP/pages/404521308/Auditing), with the low-level design in [LLD: Auditing](https://hmcts.atlassian.net/wiki/spaces/AMP/pages/424902745/LLD+Auditing).
 
 ## What is audited
 
@@ -23,6 +23,7 @@ The service records one audit entry for every consumer action that creates, chan
 | `ADMIN_APPLICATION_VIEWED` | `GET /admin/applications/{applicationId}` | application id | |
 | `ADMIN_PRODUCTION_REQUESTS_LISTED` | `GET /admin/production-requests` | | |
 | `ADMIN_PRODUCTION_REQUEST_VIEWED` | `GET /admin/production-requests/{reference}` | request reference | |
+| `ADMIN_PRODUCTION_REQUEST_DECIDED` | `POST /admin/production-requests/{reference}/decision` | request reference | |
 | `ADMIN_ACCESS_DENIED` | Any `/admin` path refused for a signed-in user without the admin role | | |
 
 Reads that only list or show a user's own data are not audited, and neither are admin searches of the audit trail.
@@ -72,12 +73,13 @@ Admins (the `amp_admin` app role) search it at `GET /admin/audit-events`, newest
 | `from`, `to` | The window, ISO 8601. Defaults to the 30 days before now; at most 366 days |
 | `page`, `size` | Zero-based page; up to 200 entries a page, 50 by default |
 
-If the database was down, find the entries that were not saved in Log Analytics:
+If the database was down, find the entries that were not saved in Application Insights `amp-marketplace-<env>`. The error is logged with its exception, so it lands in `exceptions`; this is the query the `audit-not-saved` alert runs:
 
 ```kusto
-AppTraces
-| where TimeGenerated > ago(7d) and Message startswith "Audit entry not saved"
-| project TimeGenerated, Message
+exceptions
+| where timestamp > ago(7d)
+| where tostring(customDimensions["Logger Message"]) startswith "Audit entry not saved"
+| project timestamp, message = tostring(customDimensions["Logger Message"]), operation_Id
 ```
 
 ## Adding an audited endpoint

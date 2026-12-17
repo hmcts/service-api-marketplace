@@ -4,7 +4,6 @@ version: '2.1'
 x-database:
   name: &db-name marketplace
   user: &db-user postgres
-  password: &db-password postgres
 
 services:
   marketplace-api:
@@ -15,7 +14,6 @@ services:
       POSTGRES_PORT: '5432'
       POSTGRES_DATABASE: *db-name
       POSTGRES_USER: *db-user
-      POSTGRES_PASS: *db-password
       ENTRA_BYPASS: 'true'
     ports:
       - "8080:8080"
@@ -28,7 +26,8 @@ services:
     environment:
       POSTGRES_DB: *db-name
       POSTGRES_USER: *db-user
-      POSTGRES_PASSWORD: *db-password
+      # Reachable only from this machine, and only for local use
+      POSTGRES_HOST_AUTH_METHOD: trust
     ports:
       - "5432:5432"
     healthcheck:

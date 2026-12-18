@@ -408,6 +408,66 @@ class EntraAppRegistrationServiceTest {
     }
 
     @Test
+    void regenerating_should_add_the_secret_again_while_entra_is_busy_with_another_write() {
+        stubApplicationList();
+        String addPassword = "/applications/" + OBJECT_ID + "/addPassword";
+        mockEntra.stubFor(post(urlPathEqualTo(addPassword)).inScenario("busy once")
+            .whenScenarioStateIs(STARTED)
+            .willReturn(json(CONCURRENT_REQUESTS).withStatus(409)).willSetStateTo("settled"));
+        mockEntra.stubFor(post(urlPathEqualTo(addPassword)).inScenario("busy once")
+            .whenScenarioStateIs("settled")
+            .willReturn(json("{\"keyId\":\"" + KEY_ID + "\",\"secretText\":\"the-secret-shown-once\"}")));
+        mockEntra.stubFor(post(urlPathEqualTo("/applications/" + OBJECT_ID + "/removePassword"))
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        // Entra answers 409 for this one, not the 400 it gives for other writes that are settling.
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(addPassword)));
+    }
+
+    @Test
+    void regenerating_should_remove_the_old_secret_again_while_entra_does_not_know_it_yet() {
+        stubApplicationList();
+        stubAddPassword();
+        String removePassword = "/applications/" + OBJECT_ID + "/removePassword";
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("replicating")
+            .whenScenarioStateIs(STARTED)
+            .willReturn(graphError(400, "No password credential found with keyId as '" + OLD_KEY_ID + "'."))
+            .willSetStateTo("replicated"));
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).inScenario("replicating")
+            .whenScenarioStateIs("replicated")
+            .willReturn(aResponse().withStatus(204)));
+
+        AppRegistration regenerated = service.regenerateSecret(CLIENT_ID, OLD_KEY_ID);
+
+        // A secret added seconds before can be unknown to the replica that serves the removal.
+        // Taken as removed, the old secret would keep working.
+        assertThat(regenerated.keyId()).isEqualTo(KEY_ID);
+        mockEntra.verify(2, postRequestedFor(urlPathEqualTo(removePassword))
+            .withRequestBody(equalToJson("{\"keyId\":\"" + OLD_KEY_ID + "\"}", true, true)));
+    }
+
+    @Test
+    void an_old_secret_entra_never_finds_should_still_fail_the_regenerate() {
+        stubApplicationList();
+        stubAddPassword();
+        String removePassword = "/applications/" + OBJECT_ID + "/removePassword";
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).withRequestBody(containing(OLD_KEY_ID))
+            .willReturn(graphError(400, "No password credential found with keyId as '" + OLD_KEY_ID + "'.")));
+        mockEntra.stubFor(post(urlPathEqualTo(removePassword)).withRequestBody(containing(KEY_ID))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertThatThrownBy(() -> service.regenerateSecret(CLIENT_ID, OLD_KEY_ID))
+            .isInstanceOf(ResponseStatusException.class);
+
+        mockEntra.verify(ATTEMPTS, postRequestedFor(urlPathEqualTo(removePassword))
+            .withRequestBody(containing(OLD_KEY_ID)));
+        mockEntra.verify(postRequestedFor(urlPathEqualTo(removePassword)).withRequestBody(containing(KEY_ID)));
+    }
+
+    @Test
     void regenerating_a_secret_that_cannot_replace_the_old_one_should_take_the_new_one_away() {
         stubApplicationList();
         stubAddPassword();

@@ -45,9 +45,11 @@ public class EntraAppRegistrationService {
         T call();
     }
 
-    // Graph's 400s while a new application or service principal has not replicated, or a write is settling.
+    // Graph's 400s and 409s while a new application, service principal or secret has not replicated,
+    // or a write is settling.
     private static final List<String> NOT_YET_REPLICATED = List.of("Not a valid reference update",
-        "Unable to read the company information from the directory", "concurrent requests being made");
+        "Unable to read the company information from the directory", "concurrent requests being made",
+        "No password credential found with keyId");
     // Each wait doubles, up to this many times the first.
     private static final int MAX_DELAY_MULTIPLE = 4;
     // Graph's answers when the application already holds the role.
@@ -286,8 +288,8 @@ public class EntraAppRegistrationService {
         String message = refusal.getMessage();
         return status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.TOO_MANY_REQUESTS.value()
             || status >= HttpStatus.INTERNAL_SERVER_ERROR.value()
-            || status == HttpStatus.BAD_REQUEST.value() && message != null
-                && NOT_YET_REPLICATED.stream().anyMatch(message::contains);
+            || (status == HttpStatus.BAD_REQUEST.value() || status == HttpStatus.CONFLICT.value())
+                && message != null && NOT_YET_REPLICATED.stream().anyMatch(message::contains);
     }
 
     // On a new application a 403 is lag too: its ownership replicates after it is created.

@@ -230,7 +230,7 @@ dependencies {
   }
   implementation 'com.azure:azure-core-http-jdk-httpclient:1.4.0'
 
-  implementation 'com.microsoft.graph:microsoft-graph:6.75.0'
+  implementation 'com.microsoft.graph:microsoft-graph:6.76.0'
 
   implementation 'uk.gov.service.notify:notifications-java-client:6.2.1-RELEASE'
 

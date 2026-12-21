@@ -7,6 +7,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.SessionRequest;
 import uk.gov.hmcts.amp.domain.UserResponse;
 import uk.gov.hmcts.amp.entity.UserEntity;
@@ -16,6 +17,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -26,10 +28,10 @@ public class UserService {
     private static final Pattern OBJECT_ID =
         Pattern.compile("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$");
     private static final Pattern ROW_ID = Pattern.compile("^[0-9]{1,18}$");
-    private static final int MAX_EMAIL_LENGTH = 254;
 
     private final UserRepository userRepository;
     private final ClockService clockService;
+    private final EntraUserDirectory directory;
 
     // 404 not 401: the caller is signed in; this service just has no row for them.
     public UserEntity requireSignedIn(final String callerObjectId) {
@@ -43,16 +45,19 @@ public class UserService {
     }
 
     public List<UserResponse> list() {
-        return userRepository.findAll(Sort.by("id")).stream().map(UserResponse::from).toList();
+        final List<UserEntity> found = userRepository.findAll(Sort.by("id"));
+        final Map<String, EntraUser> people =
+            directory.findAll(found.stream().map(UserEntity::getEntraObjectId).toList());
+        return found.stream().map(user -> UserResponse.from(user, people.get(user.getEntraObjectId()))).toList();
     }
 
     public UserResponse get(final String userId) {
-        return UserResponse.from(find(userId));
+        final UserEntity user = find(userId);
+        return UserResponse.from(user, directory.find(user.getEntraObjectId()).orElse(null));
     }
 
     public UserResponse signIn(final SessionRequest request) {
         final String oid = requireObjectId(request.objectId());
-        requireEmail(request.email());
         try {
             return upsert(oid, request);
         } catch (DataIntegrityViolationException first) {
@@ -60,33 +65,25 @@ public class UserService {
             try {
                 return upsert(oid, request);
             } catch (DataIntegrityViolationException again) {
-                log.warn("Entra sign in clashed on a unique email address or object id");
-                throw emailInUse();
+                log.warn("Entra sign in clashed twice on a unique object id");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Sign in again.");
             }
         }
     }
 
     private UserResponse upsert(final String oid, final SessionRequest request) {
         final LocalDateTime now = LocalDateTime.ofInstant(clockService.now(), ZoneOffset.UTC);
-        final String email = request.email().trim().toLowerCase(Locale.UK);
-
-        // Match on email: a recreated Entra account gets a new object id but owns the old row's things.
-        final UserEntity user = userRepository.findByEmail(email).orElseGet(() -> newUser(oid, now));
+        final UserEntity user = userRepository.findByEntraObjectId(oid).orElseGet(() -> newUser(oid, now));
         if (!UserEntity.ACTIVE.equals(user.getStatus())) {
             log.warn("Entra sign in refused for userId {}, which is not active", user.getId());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is not active.");
         }
 
         final boolean created = user.getId() == null;
-        user.setEmail(email);
-        user.setEntraObjectId(oid);
-        final String[] names = request.name() == null ? new String[0] : request.name().trim().split("\\s+", 2);
-        user.setFirstName(names.length > 0 ? names[0] : "");
-        user.setLastName(names.length > 1 ? names[1] : "");
         user.setLastLoginAt(now);
         final UserEntity saved = userRepository.saveAndFlush(user);
         log.info("Entra sign in {} userId {}", created ? "created" : "updated", saved.getId());
-        return UserResponse.from(saved);
+        return UserResponse.from(saved, new EntraUser(oid, request.name(), request.email()));
     }
 
     private UserEntity find(final String userId) {
@@ -110,16 +107,5 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a valid Entra object id.");
         }
         return entraObjectId.toLowerCase(Locale.UK);
-    }
-
-    private static void requireEmail(final String email) {
-        if (email == null || email.isBlank() || email.length() > MAX_EMAIL_LENGTH) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The token carries no usable email address.");
-        }
-    }
-
-    private static ResponseStatusException emailInUse() {
-        return new ResponseStatusException(HttpStatus.CONFLICT,
-            "This email address is already used by another account.");
     }
 }

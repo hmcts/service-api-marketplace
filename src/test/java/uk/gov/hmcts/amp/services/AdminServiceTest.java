@@ -1,5 +1,6 @@
 package uk.gov.hmcts.amp.services;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -13,6 +14,7 @@ import uk.gov.hmcts.amp.domain.AdminProductionRequestDetail;
 import uk.gov.hmcts.amp.domain.AdminProductionRequestSummary;
 import uk.gov.hmcts.amp.domain.AdminUserDetail;
 import uk.gov.hmcts.amp.domain.AdminUserSummary;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
 import uk.gov.hmcts.amp.entity.ApplicationEntity;
 import uk.gov.hmcts.amp.entity.MarketplaceApiEntity;
@@ -28,13 +30,20 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,8 +66,25 @@ class AdminServiceTest {
     @Mock
     private MarketplaceApiRepository marketplaceApiRepository;
 
+    @Mock
+    private EntraUserDirectory directory;
+
     @InjectMocks
     private AdminService service;
+
+    private final Map<String, EntraUser> people = new HashMap<>();
+
+    @BeforeEach
+    void entra_knows_whoever_the_test_names() {
+        lenient().when(directory.find(anyString()))
+            .thenAnswer(call -> Optional.ofNullable(people.get(call.<String>getArgument(0))));
+        lenient().when(directory.findAll(anyCollection())).thenAnswer(call -> {
+            final Map<String, EntraUser> found = new HashMap<>();
+            call.<Collection<String>>getArgument(0).stream().filter(people::containsKey)
+                .forEach(oid -> found.put(oid, people.get(oid)));
+            return found;
+        });
+    }
 
     @Test
     void organisation_should_come_from_the_latest_production_request() {
@@ -156,8 +182,8 @@ class AdminServiceTest {
         request.setDecidedBy("cccccccc-1111-2222-3333-444444444444");
         request.setDecidedAt(LocalDateTime.of(2026, 12, 8, 14, 2, 11));
         when(productionRequestRepository.findByReference("AMP-ABCD2345")).thenReturn(Optional.of(request));
-        when(userRepository.findByEntraObjectId("cccccccc-1111-2222-3333-444444444444"))
-            .thenReturn(Optional.of(user(5L, "Ada", "Lovelace")));
+        people.put("cccccccc-1111-2222-3333-444444444444",
+            new EntraUser("cccccccc-1111-2222-3333-444444444444", "Ada Lovelace", "ada@example.com"));
 
         final AdminProductionRequestDetail detail = service.getProductionRequest("AMP-ABCD2345");
 
@@ -177,7 +203,7 @@ class AdminServiceTest {
         assertThat(detail.decisionMessage()).isNull();
         assertThat(detail.decidedBy()).isNull();
         assertThat(detail.decidedAt()).isNull();
-        verify(userRepository, never()).findByEntraObjectId(any());
+        verify(directory, never()).find(any());
     }
 
     private static ProductionRequestEntity request(final String reference, final String organisation) {
@@ -204,20 +230,37 @@ class AdminServiceTest {
     }
 
     @Test
-    void user_with_no_last_name_should_be_named_without_a_trailing_space() {
-        when(userRepository.findByStatusOrderByCreatedAtDesc(UserEntity.ACTIVE))
-            .thenReturn(List.of(user(3L, "Cher", "")));
+    void user_entra_no_longer_has_should_be_listed_without_a_name() {
+        final UserEntity gone = user(3L, "Cher", "Sarkisian");
+        people.remove(gone.getEntraObjectId());
+        when(userRepository.findByStatusOrderByCreatedAtDesc(UserEntity.ACTIVE)).thenReturn(List.of(gone));
         when(applicationRepository.countByUser()).thenReturn(List.of());
 
-        assertThat(service.listUsers().get(0).name()).isEqualTo("Cher");
+        final AdminUserSummary listed = service.listUsers().get(0);
+
+        assertThat(listed.id()).isEqualTo(3L);
+        assertThat(listed.name()).isNull();
+        assertThat(listed.email()).isNull();
     }
 
-    private static UserEntity user(final long id, final String first, final String last) {
+    @Test
+    void user_detail_should_take_the_name_and_email_from_entra() {
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, "Grace", "Hopper")));
+        when(applicationRepository.findByUserIdOrderByCreatedAtAsc(2L)).thenReturn(List.of());
+        when(productionRequestRepository.findByUserIdOrderBySubmittedAtDesc(2L)).thenReturn(List.of());
+
+        final AdminUserDetail user = service.getUser(2L);
+
+        assertThat(user.name()).isEqualTo("Grace Hopper");
+        assertThat(user.email()).isEqualTo("grace@example.com");
+    }
+
+    private UserEntity user(final long id, final String first, final String last) {
+        final String oid = String.format("%08d-1111-2222-3333-444444444444", id);
+        people.put(oid, new EntraUser(oid, first + " " + last, first.toLowerCase(Locale.UK) + "@example.com"));
         final UserEntity user = new UserEntity();
         user.setId(id);
-        user.setFirstName(first);
-        user.setLastName(last);
-        user.setEmail(first.toLowerCase() + "@example.com");
+        user.setEntraObjectId(oid);
         user.setStatus(UserEntity.ACTIVE);
         user.setCreatedAt(LocalDateTime.of(2026, 10, 29, 10, 0));
         user.setLastLoginAt(LocalDateTime.of(2026, 11, 2, 10, 0));

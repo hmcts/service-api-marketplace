@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.SessionRequest;
 import uk.gov.hmcts.amp.domain.UserResponse;
 import uk.gov.hmcts.amp.entity.UserEntity;
@@ -18,10 +19,12 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,6 +45,8 @@ class UserServiceTest {
     private UserRepository userRepository;
     @Mock
     private ClockService clockService;
+    @Mock
+    private EntraUserDirectory directory;
 
     @InjectMocks
     private UserService userService;
@@ -52,6 +57,30 @@ class UserServiceTest {
 
         assertThat(userService.list()).extracting(UserResponse::userReference)
             .containsExactly("user001", "user002");
+    }
+
+    @Test
+    void listing_users_should_take_names_and_emails_from_entra() {
+        when(userRepository.findAll(Sort.by("id"))).thenReturn(List.of(saved(1L, OID), saved(2L, OTHER_OID)));
+        when(directory.findAll(List.of(OID, OTHER_OID)))
+            .thenReturn(Map.of(OID, new EntraUser(OID, "Joe Bloggs", "joe@example.com")));
+
+        assertThat(userService.list())
+            .extracting(UserResponse::name, UserResponse::email)
+            .containsExactly(tuple("Joe Bloggs", "joe@example.com"),
+                tuple(null, null));
+    }
+
+    @Test
+    void getting_a_user_should_take_the_name_and_email_from_entra() {
+        when(userRepository.findById(2L)).thenReturn(Optional.of(saved(2L, OTHER_OID)));
+        when(directory.find(OTHER_OID))
+            .thenReturn(Optional.of(new EntraUser(OTHER_OID, "Ada Lovelace", "ada@example.com")));
+
+        UserResponse result = userService.get("2");
+
+        assertThat(result.name()).isEqualTo("Ada Lovelace");
+        assertThat(result.email()).isEqualTo("ada@example.com");
     }
 
     @Test
@@ -107,11 +136,11 @@ class UserServiceTest {
     @Test
     void first_sign_in_should_create_an_active_user() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> withId(call.getArgument(0), 1L));
 
         UserResponse result = userService.signIn(
-            new SessionRequest(OID.toUpperCase(), "Joe@Example.com", "Joe Bloggs"));
+            new SessionRequest(OID.toUpperCase(), "joe@example.com", "Joe Bloggs"));
 
         assertThat(result.id()).isEqualTo(1L);
         assertThat(result.entraObjectId()).isEqualTo(OID);
@@ -124,67 +153,38 @@ class UserServiceTest {
     }
 
     @Test
-    void signing_in_again_should_update_names_and_last_login_but_not_created_at() {
+    void signing_in_again_should_update_last_login_but_not_created_at() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com"))
-            .thenReturn(Optional.of(existing(OID, "joe@example.com")));
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(existing(OID)));
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> call.getArgument(0));
 
-        userService.signIn(new SessionRequest(OID, "joe@example.com", "Joseph Bloggs"));
+        UserResponse result = userService.signIn(new SessionRequest(OID, "joe@example.com", "Joseph Bloggs"));
 
         ArgumentCaptor<UserEntity> saved = ArgumentCaptor.forClass(UserEntity.class);
         verify(userRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getId()).isEqualTo(7L);
-        assertThat(saved.getValue().getEmail()).isEqualTo("joe@example.com");
-        assertThat(saved.getValue().getFirstName()).isEqualTo("Joseph");
         assertThat(saved.getValue().getCreatedAt()).isEqualTo(CREATED);
         assertThat(saved.getValue().getLastLoginAt()).isEqualTo(NOW_UTC);
+        assertThat(result.name()).isEqualTo("Joseph Bloggs");
     }
 
     @Test
-    void signing_in_again_should_find_the_same_user_by_email() {
-        UserEntity joe = existing(OID, "joe@example.com");
+    void signing_in_should_not_call_entra() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.of(joe));
-        when(userRepository.saveAndFlush(joe)).thenReturn(joe);
-
-        assertThat(userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe Bloggs")).id())
-            .isEqualTo(7L);
-    }
-
-    @Test
-    void missing_name_should_be_saved_as_empty() {
-        when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.empty());
-        when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> withId(call.getArgument(0), 1L));
-
-        UserResponse result = userService.signIn(new SessionRequest(OID, "joe@example.com", null));
-
-        assertThat(result.name()).isEmpty();
-    }
-
-    @Test
-    void an_email_arriving_with_a_new_object_id_should_take_over_that_row() {
-        when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com"))
-            .thenReturn(Optional.of(existing(OTHER_OID, "joe@example.com")));
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(existing(OID)));
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> call.getArgument(0));
 
         userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe"));
 
-        // The row keeps its id, so what hangs off it stays reachable; only the object id changes.
-        ArgumentCaptor<UserEntity> saved = ArgumentCaptor.forClass(UserEntity.class);
-        verify(userRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getId()).isEqualTo(7L);
-        assertThat(saved.getValue().getEntraObjectId()).isEqualTo(OID);
+        verifyNoInteractions(directory);
     }
 
     @Test
     void an_inactive_user_should_throw_403() {
-        UserEntity suspended = existing(OID, "joe@example.com");
+        UserEntity suspended = existing(OID);
         suspended.setStatus("SUSPENDED");
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.of(suspended));
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(suspended));
 
         assertStatus(() -> userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe")),
             HttpStatus.FORBIDDEN);
@@ -201,9 +201,9 @@ class UserServiceTest {
     @Test
     void losing_a_first_sign_in_race_should_retry_and_update_the_winning_row() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com"))
+        when(userRepository.findByEntraObjectId(OID))
             .thenReturn(Optional.empty())
-            .thenReturn(Optional.of(existing(OID, "joe@example.com")));
+            .thenReturn(Optional.of(existing(OID)));
         when(userRepository.saveAndFlush(any(UserEntity.class)))
             .thenThrow(new DataIntegrityViolationException("duplicate key"))
             .thenAnswer(call -> call.getArgument(0));
@@ -217,7 +217,7 @@ class UserServiceTest {
     @Test
     void clashing_twice_should_throw_409() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(UserEntity.class)))
             .thenThrow(new DataIntegrityViolationException("duplicate key"));
 
@@ -227,23 +227,9 @@ class UserServiceTest {
     }
 
     @Test
-    void the_name_should_be_split_at_the_first_space_into_first_and_last_name() {
-        when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.empty());
-        when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> withId(call.getArgument(0), 1L));
-
-        userService.signIn(new SessionRequest(OID, "joe@example.com", "  Ada  King Lovelace "));
-
-        ArgumentCaptor<UserEntity> saved = ArgumentCaptor.forClass(UserEntity.class);
-        verify(userRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getFirstName()).isEqualTo("Ada");
-        assertThat(saved.getValue().getLastName()).isEqualTo("King Lovelace");
-    }
-
-    @Test
     void the_user_reference_should_be_formatted_from_the_id() {
         when(clockService.now()).thenReturn(NOW);
-        when(userRepository.findByEmail("joe@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> withId(call.getArgument(0), 7L));
 
         UserResponse result = userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe"));
@@ -252,13 +238,10 @@ class UserServiceTest {
         assertThat(result.name()).isEqualTo("Joe");
     }
 
-    private static UserEntity existing(final String oid, final String email) {
+    private static UserEntity existing(final String oid) {
         UserEntity user = new UserEntity();
         user.setId(7L);
         user.setEntraObjectId(oid);
-        user.setEmail(email);
-        user.setFirstName("Joe");
-        user.setLastName("Bloggs");
         user.setStatus(UserEntity.ACTIVE);
         user.setCreatedAt(CREATED);
         user.setLastLoginAt(CREATED);
@@ -266,7 +249,7 @@ class UserServiceTest {
     }
 
     private static UserEntity saved(final long id, final String oid) {
-        return withId(existing(oid, "user" + id + "@hmcts.net"), id);
+        return withId(existing(oid), id);
     }
 
     private static UserEntity withId(final UserEntity user, final long id) {

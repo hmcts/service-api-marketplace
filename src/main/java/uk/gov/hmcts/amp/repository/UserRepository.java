@@ -12,7 +12,5 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     Optional<UserEntity> findByEntraObjectId(String entraObjectId);
 
-    Optional<UserEntity> findByEmail(String email);
-
     List<UserEntity> findByStatusOrderByCreatedAtDesc(String status);
 }

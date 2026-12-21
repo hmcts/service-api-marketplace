@@ -106,6 +106,23 @@ public class WireMockGraphInitialise implements ApplicationContextInitializer<Co
         WIREMOCK_GRAPH.stubFor(delete(urlPathMatching("/applications/.*")).willReturn(aResponse().withStatus(204)));
     }
 
+    /** Entra's answer for each person, read one at a time or in bulk. */
+    public static void stubUsers(final Person... people) {
+        final StringBuilder all = new StringBuilder();
+        for (final Person person : people) {
+            final String user = """
+                {"@odata.type":"#microsoft.graph.user","id":"%s","displayName":"%s","mail":"%s"}"""
+                .formatted(person.objectId(), person.name(), person.email());
+            WIREMOCK_GRAPH.stubFor(get(urlPathEqualTo("/users/" + person.objectId())).willReturn(json(user)));
+            all.append(all.isEmpty() ? "" : ",").append(user);
+        }
+        WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/directoryObjects/getByIds"))
+            .willReturn(json("{\"value\":[" + all + "]}")));
+    }
+
+    public record Person(String objectId, String name, String email) {
+    }
+
     private static ResponseDefinitionBuilder json(final String body) {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(body);
     }

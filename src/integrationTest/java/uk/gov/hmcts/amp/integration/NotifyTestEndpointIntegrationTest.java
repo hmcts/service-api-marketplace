@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.ProductionRequestRepository;
+import uk.gov.hmcts.amp.integration.WireMockGraphInitialise.Person;
 import uk.gov.hmcts.amp.repository.UserRepository;
 
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.SEND_EMAIL;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.stubAccepted;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsers;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.stubRefused;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.wireMockNotify;
 
@@ -29,7 +31,8 @@ import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.wireMockNoti
 @SpringBootTest(properties =
     "notify.api-key=amptest-00000000-0000-0000-0000-000000000000-11111111-1111-1111-1111-111111111111")
 @AutoConfigureMockMvc
-@ContextConfiguration(initializers = {TestContainersInitialise.class, WireMockNotifyInitialise.class})
+@ContextConfiguration(initializers = {TestContainersInitialise.class, WireMockNotifyInitialise.class,
+    WireMockGraphInitialise.class})
 class NotifyTestEndpointIntegrationTest {
 
     private static final String PATH = "/notify-test";
@@ -58,6 +61,7 @@ class NotifyTestEndpointIntegrationTest {
         applications.deleteAll();
         users.deleteAll();
         signIn(OID, "ada.lovelace@hmcts.net");
+        stubUsers(new Person(OID, "Ada Lovelace", "ada.lovelace@hmcts.net"));
         stubAccepted();
     }
 

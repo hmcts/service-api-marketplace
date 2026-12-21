@@ -7,9 +7,9 @@ import uk.gov.hmcts.amp.domain.CallVolume;
 import uk.gov.hmcts.amp.domain.DataCombined;
 import uk.gov.hmcts.amp.domain.DataRecipient;
 import uk.gov.hmcts.amp.domain.Decision;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.OrganisationType;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
-import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestDecisionEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestPanelEmail;
@@ -21,19 +21,19 @@ import java.util.List;
 public interface NotifyMapper {
 
     @Mapping(source = "user.email", target = "emailAddress")
-    @Mapping(target = "consumerName", expression = "java(displayName(user))")
+    @Mapping(source = "user.name", target = "consumerName", defaultValue = "")
     @Mapping(source = "request.applicationName", target = "applicationName")
     @Mapping(source = "apis", target = "apis")
     @Mapping(source = "request.reference", target = "reference")
     @Mapping(target = "personalisation", ignore = true)
-    ProductionRequestConsumerEmail toConsumerEmail(ProductionRequestEntity request, UserEntity user,
+    ProductionRequestConsumerEmail toConsumerEmail(ProductionRequestEntity request, EntraUser user,
                                                   List<String> apis);
 
     @Mapping(source = "inbox", target = "emailAddress")
     @Mapping(source = "request.applicationName", target = "applicationName")
     @Mapping(source = "request.submittedAt", target = "submittedAt")
-    @Mapping(target = "consumerName", expression = "java(displayName(user))")
-    @Mapping(source = "user.email", target = "consumerEmailAddress")
+    @Mapping(source = "user.name", target = "consumerName", defaultValue = "")
+    @Mapping(source = "user.email", target = "consumerEmailAddress", defaultValue = "")
     @Mapping(source = "request.organisation", target = "consumerTeam")
     @Mapping(source = "request.goLiveDate", target = "goLiveDate")
     @Mapping(source = "request.callVolume", target = "expectedCallVolumes")
@@ -47,14 +47,14 @@ public interface NotifyMapper {
     @Mapping(source = "request.dataCombinedDescription", target = "dataCombinedDescription")
     @Mapping(source = "request.reference", target = "reference")
     @Mapping(target = "personalisation", ignore = true)
-    ProductionRequestPanelEmail toPanelEmail(ProductionRequestEntity request, UserEntity user,
+    ProductionRequestPanelEmail toPanelEmail(ProductionRequestEntity request, EntraUser user,
                                               List<String> apis, String inbox);
 
     @Mapping(source = "inbox", target = "emailAddress")
     @Mapping(source = "request.applicationName", target = "applicationName")
     @Mapping(source = "request.submittedAt", target = "submittedAt")
-    @Mapping(target = "consumerName", expression = "java(displayName(user))")
-    @Mapping(source = "user.email", target = "consumerEmailAddress")
+    @Mapping(source = "user.name", target = "consumerName", defaultValue = "")
+    @Mapping(source = "user.email", target = "consumerEmailAddress", defaultValue = "")
     @Mapping(source = "request.organisationType", target = "organisationType")
     @Mapping(source = "request.organisation", target = "consumerTeam")
     @Mapping(source = "request.goLiveDate", target = "goLiveDate")
@@ -62,7 +62,7 @@ public interface NotifyMapper {
     @Mapping(source = "apis", target = "apis")
     @Mapping(source = "request.reference", target = "reference")
     @Mapping(target = "personalisation", ignore = true)
-    ProductionRequestMarketplaceEmail toMarketplaceEmail(ProductionRequestEntity request, UserEntity user,
+    ProductionRequestMarketplaceEmail toMarketplaceEmail(ProductionRequestEntity request, EntraUser user,
                                           List<String> apis, String inbox);
 
     @Mapping(source = "user.email", target = "emailAddress")
@@ -74,7 +74,7 @@ public interface NotifyMapper {
     @Mapping(source = "marketplaceUrl", target = "marketplaceUrl")
     @Mapping(target = "templateId", ignore = true)
     @Mapping(target = "personalisation", ignore = true)
-    ProductionRequestDecisionEmail toDecisionEmail(ProductionRequestEntity request, UserEntity user,
+    ProductionRequestDecisionEmail toDecisionEmail(ProductionRequestEntity request, EntraUser user,
                                                    Decision decision, String dataAccessTeamEmail,
                                                    String marketplaceUrl);
 
@@ -93,14 +93,5 @@ public interface NotifyMapper {
 
     default DataRecipient dataRecipient(final String slug) {
         return DataRecipient.fromSlug(slug);
-    }
-
-    default String displayName(final UserEntity user) {
-        if (user == null) {
-            return null;
-        }
-        final String first = user.getFirstName() == null ? "" : user.getFirstName();
-        final String last = user.getLastName() == null ? "" : user.getLastName();
-        return (first + " " + last).trim();
     }
 }

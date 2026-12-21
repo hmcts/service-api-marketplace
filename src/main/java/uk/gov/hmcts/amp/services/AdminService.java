@@ -10,6 +10,7 @@ import uk.gov.hmcts.amp.domain.AdminProductionRequestDetail;
 import uk.gov.hmcts.amp.domain.AdminProductionRequestSummary;
 import uk.gov.hmcts.amp.domain.AdminUserDetail;
 import uk.gov.hmcts.amp.domain.AdminUserSummary;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
 import uk.gov.hmcts.amp.entity.ApplicationEntity;
 import uk.gov.hmcts.amp.entity.MarketplaceApiEntity;
@@ -25,6 +26,7 @@ import uk.gov.hmcts.amp.repository.UserRepository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,6 +39,7 @@ public class AdminService {
     private final ApplicationApiRepository applicationApiRepository;
     private final ProductionRequestRepository productionRequestRepository;
     private final MarketplaceApiRepository marketplaceApiRepository;
+    private final EntraUserDirectory directory;
 
     public AdminUserDetail getUser(final long userId) {
         final UserEntity user = userRepository.findById(userId)
@@ -49,8 +52,9 @@ public class AdminService {
                 .toList();
         final List<ProductionRequestEntity> requests =
             productionRequestRepository.findByUserIdOrderBySubmittedAtDesc(user.getId());
-        return new AdminUserDetail(user.getId(), (user.getFirstName() + " " + user.getLastName()).trim(),
-            user.getEmail(), user.getStatus(), user.getCreatedAt(), user.getLastLoginAt(),
+        final EntraUser person = directory.find(user.getEntraObjectId()).orElse(null);
+        return new AdminUserDetail(user.getId(), person == null ? null : person.name(),
+            person == null ? null : person.email(), user.getStatus(), user.getCreatedAt(), user.getLastLoginAt(),
             requests.isEmpty() ? null : requests.get(0).getOrganisation(), applications,
             requests.stream().map(request -> new AdminUserDetail.ProductionRequest(request.getReference(),
                 request.getApplicationName(), request.getStatus(), request.getSubmittedAt())).toList());
@@ -59,8 +63,12 @@ public class AdminService {
     public List<AdminUserSummary> listUsers() {
         final Map<Long, Long> applications = applicationRepository.countByUser().stream()
             .collect(Collectors.toMap(UserApplicationCount::getUserId, UserApplicationCount::getTotal));
-        return userRepository.findByStatusOrderByCreatedAtDesc(UserEntity.ACTIVE).stream()
-            .map(user -> AdminUserSummary.from(user, applications.getOrDefault(user.getId(), 0L)))
+        final List<UserEntity> users = userRepository.findByStatusOrderByCreatedAtDesc(UserEntity.ACTIVE);
+        final Map<String, EntraUser> people =
+            directory.findAll(users.stream().map(UserEntity::getEntraObjectId).toList());
+        return users.stream()
+            .map(user -> AdminUserSummary.from(user, people.get(user.getEntraObjectId()),
+                applications.getOrDefault(user.getId(), 0L)))
             .toList();
     }
 
@@ -68,10 +76,13 @@ public class AdminService {
         final Map<Long, Long> apis = applicationApiRepository.countByApplication().stream()
             .collect(Collectors.toMap(ApplicationApiCount::getApplicationId, ApplicationApiCount::getTotal));
         final Set<Long> requested = productionRequestRepository.findRequestedApplicationIds();
-        return applicationRepository.findAllByOrderByCreatedAtDesc().stream()
+        final List<ApplicationEntity> applications = applicationRepository.findAllByOrderByCreatedAtDesc();
+        final Map<String, EntraUser> people = directory.findAll(applications.stream()
+            .map(ApplicationEntity::getUser).filter(Objects::nonNull).map(UserEntity::getEntraObjectId).toList());
+        return applications.stream()
             .map(application -> new AdminApplicationSummary(application.getId(), application.getName(),
-                ownerOf(application), apis.getOrDefault(application.getId(), 0L), application.getCreatedAt(),
-                requested.contains(application.getId())))
+                ownerOf(application.getUser(), people), apis.getOrDefault(application.getId(), 0L),
+                application.getCreatedAt(), requested.contains(application.getId())))
             .toList();
     }
 
@@ -86,7 +97,7 @@ public class AdminService {
                     request.getApplicationName(), request.getStatus(), request.getSubmittedAt()))
                 .orElse(null);
         return new AdminApplicationDetail(application.getId(), application.getName(), application.getClientId(),
-            application.getCreatedAt(), ownerOf(application), apiTitles(applicationId), latest);
+            application.getCreatedAt(), ownerOf(application.getUser()), apiTitles(applicationId), latest);
     }
 
     public List<AdminProductionRequestSummary> listProductionRequests() {
@@ -105,8 +116,7 @@ public class AdminService {
         final UserEntity user = request.getUser();
         return new AdminProductionRequestDetail(request.getReference(), request.getStatus(),
             request.getSubmittedAt(),
-            user == null ? null : new AdminApplicationSummary.Owner(user.getId(), nameOf(user), user.getEmail()),
-            request.getOrganisation(), application == null ? null : application.getId(),
+            ownerOf(user), request.getOrganisation(), application == null ? null : application.getId(),
             request.getApplicationName(), request.getApis(),
             request.getGoLiveDate(), request.getCallVolume(), request.getDataRequest(),
             request.getProposedOutputs(), request.getOrganisationType(), request.getDataRecipients(),
@@ -117,8 +127,7 @@ public class AdminService {
 
     /** An object id belonging to nobody reads as undecided rather than as a blank name. */
     private String whoDecided(final String decidedBy) {
-        return decidedBy == null ? null
-            : userRepository.findByEntraObjectId(decidedBy).map(AdminService::nameOf).orElse(null);
+        return decidedBy == null ? null : directory.find(decidedBy).map(EntraUser::name).orElse(null);
     }
 
     // A short code with no catalogue row names itself.
@@ -132,12 +141,16 @@ public class AdminService {
         return subscriptions.stream().map(api -> titles.getOrDefault(api.getShortCode(), api.getShortCode())).toList();
     }
 
-    private static AdminApplicationSummary.Owner ownerOf(final ApplicationEntity application) {
-        final UserEntity user = application.getUser();
-        return user == null ? null : new AdminApplicationSummary.Owner(user.getId(), nameOf(user), user.getEmail());
+    private AdminApplicationSummary.Owner ownerOf(final UserEntity user) {
+        return user == null ? null : ownerOf(user, directory.find(user.getEntraObjectId()).orElse(null));
     }
 
-    private static String nameOf(final UserEntity user) {
-        return (user.getFirstName() + " " + user.getLastName()).trim();
+    private static AdminApplicationSummary.Owner ownerOf(final UserEntity user, final Map<String, EntraUser> people) {
+        return user == null ? null : ownerOf(user, people.get(user.getEntraObjectId()));
+    }
+
+    private static AdminApplicationSummary.Owner ownerOf(final UserEntity user, final EntraUser person) {
+        return new AdminApplicationSummary.Owner(user.getId(), person == null ? null : person.name(),
+            person == null ? null : person.email());
     }
 }

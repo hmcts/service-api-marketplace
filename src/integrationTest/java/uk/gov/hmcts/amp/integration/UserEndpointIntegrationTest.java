@@ -14,9 +14,11 @@ import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
+import uk.gov.hmcts.amp.integration.WireMockGraphInitialise.Person;
 
 import java.util.Map;
 
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsers;
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -30,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "admin.auth.tenant-id=99999999-8888-7777-6666-555555555555",
     "admin.auth.audience=the-web-app"})
 @AutoConfigureMockMvc
-@ContextConfiguration(initializers = {TestContainersInitialise.class})
+@ContextConfiguration(initializers = {TestContainersInitialise.class, WireMockGraphInitialise.class})
 class UserEndpointIntegrationTest {
 
     private static final String PATH = "/admin/users/lookup";
@@ -56,6 +58,8 @@ class UserEndpointIntegrationTest {
         applicationApis.deleteAll();
         applications.deleteAll();
         users.deleteAll();
+        stubUsers(new Person(ADA, "Ada Lovelace", "ada.lovelace@hmcts.net"),
+            new Person(GRACE, "Grace Hopper", "grace.hopper@hmcts.net"));
         adaId = signIn(ADA, "ada.lovelace@hmcts.net", "Ada Lovelace");
         signIn(GRACE, "grace.hopper@hmcts.net", "Grace Hopper");
         final UserEntity ada = users.findByEntraObjectId(ADA).orElseThrow();

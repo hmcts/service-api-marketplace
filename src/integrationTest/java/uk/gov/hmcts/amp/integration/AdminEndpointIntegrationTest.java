@@ -19,10 +19,12 @@ import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.ProductionRequestRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
+import uk.gov.hmcts.amp.integration.WireMockGraphInitialise.Person;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsers;
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -37,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "admin.auth.audience=the-web-app",
     "notify.api-key="})
 @AutoConfigureMockMvc
-@ContextConfiguration(initializers = {TestContainersInitialise.class})
+@ContextConfiguration(initializers = {TestContainersInitialise.class, WireMockGraphInitialise.class})
 class AdminEndpointIntegrationTest {
 
     private static final String USERS = "/admin/users";
@@ -71,6 +73,8 @@ class AdminEndpointIntegrationTest {
         applicationApis.deleteAll();
         applications.deleteAll();
         users.deleteAll();
+        stubUsers(new Person(ADA, "Ada Lovelace", "ada.lovelace@hmcts.net"),
+            new Person(GRACE, "Grace Hopper", "grace.hopper@hmcts.net"));
         adaId = signIn(ADA, "ada.lovelace@hmcts.net", "Ada Lovelace");
         graceId = signIn(GRACE, "grace.hopper@hmcts.net", "Grace Hopper");
     }

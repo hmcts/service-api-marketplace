@@ -10,13 +10,14 @@ import uk.gov.hmcts.amp.domain.AdminProductionRequestDetail;
 import uk.gov.hmcts.amp.domain.Decision;
 import uk.gov.hmcts.amp.domain.ProductionDecisionRequest;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
-import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.mappers.NotifyMapper;
 import uk.gov.hmcts.amp.repository.ProductionRequestRepository;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.Optional;
 
 /** Recording a decision issues nothing: credentials are still created by hand. */
 @Slf4j
@@ -29,6 +30,7 @@ public class ProductionDecisionService {
     private final NotifyService notify;
     private final NotifyProperties notifyProperties;
     private final NotifyMapper notifyMapper;
+    private final EntraUserDirectory directory;
     private final ClockService clockService;
 
     public AdminProductionRequestDetail recordDecision(final String reference,
@@ -55,13 +57,14 @@ public class ProductionDecisionService {
      * synchronously means a failed send is only logged; making one recoverable needs a queue.
      */
     private void tellTheRequester(final ProductionRequestEntity saved, final Decision decision) {
-        final UserEntity requester = saved.getUser();
-        if (requester == null) {
+        final Optional<EntraUser> requester = Optional.ofNullable(saved.getUser())
+            .flatMap(user -> directory.find(user.getEntraObjectId()));
+        if (requester.isEmpty()) {
             log.info("Production request {} was decided; nobody is left to tell", saved.getReference());
             return;
         }
         try {
-            notify.send(notifyMapper.toDecisionEmail(saved, requester, decision,
+            notify.send(notifyMapper.toDecisionEmail(saved, requester.get(), decision,
                 notifyProperties.dataAccessTeam(), notifyProperties.marketplace()));
         } catch (final RuntimeException notSent) {
             log.error("Production request {} was decided but its email was not sent",

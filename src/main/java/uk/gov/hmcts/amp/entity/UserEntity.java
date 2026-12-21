@@ -25,9 +25,6 @@ public class UserEntity {
     private Long id;
 
     private String entraObjectId;
-    private String email;
-    private String firstName;
-    private String lastName;
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime lastLoginAt;

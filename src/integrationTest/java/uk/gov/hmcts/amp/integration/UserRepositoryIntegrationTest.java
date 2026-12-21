@@ -42,7 +42,7 @@ class UserRepositoryIntegrationTest {
 
     @Test
     void saving_a_user_should_persist_it_with_a_generated_id() {
-        UserEntity saved = userRepository.saveAndFlush(user(OID, "joe@example.com"));
+        UserEntity saved = userRepository.saveAndFlush(user(OID));
 
         assertThat(saved.getId()).isNotNull();
         assertThat(userRepository.existsById(saved.getId())).isTrue();
@@ -50,52 +50,39 @@ class UserRepositoryIntegrationTest {
 
     @Test
     void getting_a_user_by_entra_object_id_should_return_them() {
-        userRepository.saveAndFlush(user(OID, "joe@example.com"));
+        userRepository.saveAndFlush(user(OID));
 
         Optional<UserEntity> found = userRepository.findByEntraObjectId(OID);
 
         assertThat(found).isPresent();
-        assertThat(found.get().getEmail()).isEqualTo("joe@example.com");
-        assertThat(found.get().getFirstName()).isEqualTo("Joe");
         assertThat(found.get().getStatus()).isEqualTo(UserEntity.ACTIVE);
-    }
-
-    @Test
-    void getting_a_user_by_email_should_return_them() {
-        userRepository.saveAndFlush(user(OID, "joe@example.com"));
-
-        assertThat(userRepository.findByEmail("joe@example.com")).map(UserEntity::getEntraObjectId).contains(OID);
     }
 
     @Test
     void getting_an_unknown_user_should_return_empty() {
         assertThat(userRepository.findByEntraObjectId(OID)).isEmpty();
-        assertThat(userRepository.findByEmail("nobody@example.com")).isEmpty();
     }
 
     @Test
-    void saving_a_second_user_with_the_same_email_should_be_rejected() {
-        userRepository.saveAndFlush(user(OID, "joe@example.com"));
+    void saving_two_users_with_no_name_or_email_should_be_accepted() {
+        userRepository.saveAndFlush(user(OID));
+        userRepository.saveAndFlush(user(OTHER_OID));
 
-        assertThatThrownBy(() -> userRepository.saveAndFlush(user(OTHER_OID, "joe@example.com")))
-            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(userRepository.count()).isEqualTo(2);
     }
 
     @Test
     void saving_a_second_user_with_the_same_entra_object_id_should_be_rejected() {
-        userRepository.saveAndFlush(user(OID, "joe@example.com"));
+        userRepository.saveAndFlush(user(OID));
 
-        assertThatThrownBy(() -> userRepository.saveAndFlush(user(OID, "joseph@example.com")))
+        assertThatThrownBy(() -> userRepository.saveAndFlush(user(OID)))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private static UserEntity user(final String oid, final String email) {
+    private static UserEntity user(final String oid) {
         LocalDateTime now = LocalDateTime.of(2026, 10, 15, 9, 0);
         UserEntity user = new UserEntity();
         user.setEntraObjectId(oid);
-        user.setEmail(email);
-        user.setFirstName("Joe");
-        user.setLastName("Bloggs");
         user.setStatus(UserEntity.ACTIVE);
         user.setCreatedAt(now);
         user.setLastLoginAt(now);

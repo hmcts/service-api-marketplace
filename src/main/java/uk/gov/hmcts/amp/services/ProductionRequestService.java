@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.ProductionAccessDetail;
 import uk.gov.hmcts.amp.domain.ProductionAccessRequest;
 import uk.gov.hmcts.amp.config.NotifyProperties;
@@ -46,6 +47,7 @@ public class ProductionRequestService {
     private final NotifyService notify;
     private final NotifyProperties notifyProperties;
     private final NotifyMapper notifyMapper;
+    private final EntraUserDirectory directory;
     private final ClockService clockService;
 
     public List<ProductionAccessResponse> list(final String callerObjectId) {
@@ -84,14 +86,16 @@ public class ProductionRequestService {
         log.info("Production request {} for application {} by userId {}",
             saved.getReference(), application.getClientId(), user.getId());
 
-        sendEmailToConsumer(user, saved, subscribed);
-        sendEmailToPanel(user, saved, subscribed);
-        sendEmailToMarketplace(user, saved, subscribed);
+        final EntraUser requester = directory.find(user.getEntraObjectId())
+            .orElseGet(() -> new EntraUser(user.getEntraObjectId(), null, null));
+        sendEmailToConsumer(requester, saved, subscribed);
+        sendEmailToPanel(requester, saved, subscribed);
+        sendEmailToMarketplace(requester, saved, subscribed);
         return ProductionAccessResponse.from(saved);
     }
 
     // A failed send is only logged: failing the call would invite a retry that submits twice.
-    private void sendEmailToConsumer(final UserEntity user, final ProductionRequestEntity saved,
+    private void sendEmailToConsumer(final EntraUser user, final ProductionRequestEntity saved,
                                       final List<String> subscribed) {
         try {
             notify.send(notifyMapper.toConsumerEmail(saved, user, subscribed));
@@ -111,7 +115,7 @@ public class ProductionRequestService {
             .toList();
     }
 
-    private void sendEmailToPanel(final UserEntity user, final ProductionRequestEntity saved,
+    private void sendEmailToPanel(final EntraUser user, final ProductionRequestEntity saved,
                                       final List<String> subscribed) {
         final List<String> reviewers = recipients(notifyProperties.reviewers(), user);
         if (reviewers.isEmpty()) {
@@ -130,7 +134,7 @@ public class ProductionRequestService {
     }
 
     // Separate inboxes because telling and deciding are separate jobs, even if one address serves both.
-    private void sendEmailToMarketplace(final UserEntity user, final ProductionRequestEntity saved,
+    private void sendEmailToMarketplace(final EntraUser user, final ProductionRequestEntity saved,
                                  final List<String> subscribed) {
         final List<String> ampTeam = recipients(notifyProperties.ampTeam(), user);
         if (ampTeam.isEmpty()) {
@@ -149,11 +153,11 @@ public class ProductionRequestService {
     }
 
     // Outside production these go to the requester, so test submissions don't reach the real teams.
-    private List<String> recipients(final List<String> configured, final UserEntity user) {
+    private List<String> recipients(final List<String> configured, final EntraUser user) {
         if (configured.isEmpty() || !notifyProperties.redirectingToRequester()) {
             return configured;
         }
-        return List.of(user.getEmail());
+        return user.email() == null ? List.of() : List.of(user.email());
     }
 
     private ProductionRequestEntity record(final UserEntity user, final ApplicationEntity application,

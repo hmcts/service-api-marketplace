@@ -16,6 +16,7 @@ import uk.gov.hmcts.amp.repository.ApplicationApiRepository;
 import uk.gov.hmcts.amp.repository.ApplicationRepository;
 import uk.gov.hmcts.amp.repository.ProductionRequestRepository;
 import uk.gov.hmcts.amp.repository.UserRepository;
+import uk.gov.hmcts.amp.integration.WireMockGraphInitialise.Person;
 
 import java.time.LocalDateTime;
 
@@ -35,6 +36,7 @@ import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.API_CLIENT_ID
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.CLIENT_ID;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRegistration;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubRegistrationAs;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsers;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.wireMockGraph;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.REVIEW_INBOX;
 import static uk.gov.hmcts.amp.integration.WireMockNotifyInitialise.TEAM_INBOX;
@@ -90,6 +92,8 @@ class ProductionRequestIntegrationTest {
         users.deleteAll();
         signIn(OWNER_OID, "ada.lovelace@hmcts.net");
         signIn(OTHER_OID, "grace.hopper@hmcts.net");
+        stubUsers(new Person(OWNER_OID, "Ada Lovelace", "ada.lovelace@hmcts.net"),
+            new Person(OTHER_OID, "Grace Hopper", "grace.hopper@hmcts.net"));
     }
 
     @Test

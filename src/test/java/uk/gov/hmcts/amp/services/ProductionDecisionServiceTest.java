@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.NotifyProperties;
 import uk.gov.hmcts.amp.domain.Decision;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.ProductionDecisionRequest;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
 import uk.gov.hmcts.amp.entity.UserEntity;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +40,8 @@ class ProductionDecisionServiceTest {
     private static final Instant DECIDED_AT = Instant.parse("2026-12-08T14:02:11Z");
     private static final String DATA_ACCESS_TEAM = "DataAccessPanel@justice.gov.uk";
     private static final String MARKETPLACE = "https://marketplace.example";
+    private static final String REQUESTER_OID = "bbbbbbbb-1111-2222-3333-444444444444";
+    private static final EntraUser ADA = new EntraUser(REQUESTER_OID, "Ada Lovelace", "ada.lovelace@hmcts.net");
 
     @Mock
     private ProductionRequestRepository requests;
@@ -53,6 +57,9 @@ class ProductionDecisionServiceTest {
 
     @Mock
     private NotifyMapper notifyMapper;
+
+    @Mock
+    private EntraUserDirectory directory;
 
     @Mock
     private ClockService clockService;
@@ -99,7 +106,7 @@ class ProductionDecisionServiceTest {
         final ProductionRequestDecisionEmail email = email();
         when(notifyProperties.dataAccessTeam()).thenReturn(DATA_ACCESS_TEAM);
         when(notifyProperties.marketplace()).thenReturn(MARKETPLACE);
-        when(notifyMapper.toDecisionEmail(request, request.getUser(), Decision.DECLINED,
+        when(notifyMapper.toDecisionEmail(request, ADA, Decision.DECLINED,
             DATA_ACCESS_TEAM, MARKETPLACE)).thenReturn(email);
 
         service.recordDecision(REFERENCE, new ProductionDecisionRequest("DECLINED", "Too broad."), ADMIN_OID);
@@ -132,6 +139,17 @@ class ProductionDecisionServiceTest {
     }
 
     @Test
+    void request_whose_owner_entra_no_longer_has_should_be_decided_without_an_email() {
+        final ProductionRequestEntity request = givenASubmittedRequest();
+        when(directory.find(REQUESTER_OID)).thenReturn(Optional.empty());
+
+        service.recordDecision(REFERENCE, new ProductionDecisionRequest("APPROVED", null), ADMIN_OID);
+
+        assertThat(request.getStatus()).isEqualTo("APPROVED");
+        verify(notify, never()).send(any());
+    }
+
+    @Test
     void deciding_a_request_that_is_not_there_should_be_not_found() {
         when(requests.findByReference(REFERENCE)).thenReturn(Optional.empty());
 
@@ -151,9 +169,8 @@ class ProductionDecisionServiceTest {
     private ProductionRequestEntity givenASubmittedRequest() {
         final UserEntity user = new UserEntity();
         user.setId(1L);
-        user.setEmail("ada.lovelace@hmcts.net");
-        user.setFirstName("Ada");
-        user.setLastName("Lovelace");
+        user.setEntraObjectId(REQUESTER_OID);
+        lenient().when(directory.find(REQUESTER_OID)).thenReturn(Optional.of(ADA));
 
         final ProductionRequestEntity request = new ProductionRequestEntity();
         request.setUser(user);

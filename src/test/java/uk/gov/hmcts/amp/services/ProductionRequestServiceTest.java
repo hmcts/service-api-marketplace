@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import uk.gov.hmcts.amp.config.NotifyProperties;
 import uk.gov.hmcts.amp.mappers.NotifyMapper;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.ProductionAccessDetail;
 import uk.gov.hmcts.amp.domain.ProductionAccessRequest;
 import uk.gov.hmcts.amp.entity.ApplicationApiEntity;
@@ -47,6 +48,7 @@ class ProductionRequestServiceTest {
     private static final List<String> REVIEWERS =
         List.of("panel@justice.gov.uk", "owner@justice.gov.uk", "team@hmcts.net");
     private static final List<String> AMP_TEAM = List.of("APIMarketplace@hmcts.net");
+    private static final EntraUser ADA = new EntraUser(OID, "Ada Lovelace", "ada.lovelace@hmcts.net");
 
     @Mock
     private ProductionRequestRepository requests;
@@ -71,6 +73,9 @@ class ProductionRequestServiceTest {
 
     @Mock
     private NotifyMapper notifyMapper;
+
+    @Mock
+    private EntraUserDirectory directory;
 
     @Mock
     private ClockService clockService;
@@ -192,6 +197,29 @@ class ProductionRequestServiceTest {
     }
 
     @Test
+    void the_emails_should_carry_the_requester_as_entra_knows_them() {
+        UserEntity user = signedIn();
+        givenRequestWillBeRecorded(user);
+
+        service.create(OID, form());
+
+        verify(notifyMapper).toConsumerEmail(any(), eq(ADA), any());
+    }
+
+    @Test
+    void outside_production_a_requester_entra_cannot_find_should_get_no_redirected_emails() {
+        UserEntity user = signedIn();
+        when(directory.find(OID)).thenReturn(Optional.empty());
+        givenRequestWillBeRecorded(user);
+        when(notifyProperties.redirectingToRequester()).thenReturn(true);
+
+        service.create(OID, form());
+
+        verify(notifyMapper, never()).toPanelEmail(any(), any(), any(), any());
+        verify(notifyMapper, never()).toMarketplaceEmail(any(), any(), any(), any());
+    }
+
+    @Test
     void outside_production_both_emails_should_go_to_whoever_made_the_request() {
         // The templates still get exercised; the Data Access and Marketplace teams do not.
         UserEntity user = signedIn();
@@ -200,8 +228,8 @@ class ProductionRequestServiceTest {
 
         service.create(OID, form());
 
-        verify(notifyMapper).toPanelEmail(any(), any(), any(), eq(user.getEmail()));
-        verify(notifyMapper).toMarketplaceEmail(any(), any(), any(), eq(user.getEmail()));
+        verify(notifyMapper).toPanelEmail(any(), any(), any(), eq(ADA.email()));
+        verify(notifyMapper).toMarketplaceEmail(any(), any(), any(), eq(ADA.email()));
         REVIEWERS.forEach(reviewer ->
             verify(notifyMapper, never()).toPanelEmail(any(), any(), any(), eq(reviewer)));
         // One copy each, however many addresses are configured, plus the requester's own.
@@ -294,9 +322,8 @@ class ProductionRequestServiceTest {
     private UserEntity signedIn() {
         UserEntity user = new UserEntity();
         user.setId(1L);
-        user.setEmail("ada.lovelace@hmcts.net");
-        user.setFirstName("Ada");
-        user.setLastName("Lovelace");
+        user.setEntraObjectId(OID);
+        lenient().when(directory.find(OID)).thenReturn(Optional.of(ADA));
         return user;
     }
 

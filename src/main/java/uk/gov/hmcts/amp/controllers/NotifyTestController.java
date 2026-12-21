@@ -2,13 +2,17 @@ package uk.gov.hmcts.amp.controllers;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.domain.NotifyTestRequest;
-import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
 import uk.gov.hmcts.amp.entity.UserEntity;
+import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
+import uk.gov.hmcts.amp.services.EntraUserDirectory;
 import uk.gov.hmcts.amp.services.NotifyService;
 import uk.gov.hmcts.amp.services.SignedInCaller;
 import uk.gov.hmcts.amp.services.UserService;
@@ -17,8 +21,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Temporary, for checking the request email's wording. Sends only to the caller's own stored
- * address, never one in the body, so it can't be used to email strangers.
+ * Temporary, for checking the request email's wording. Sends only to the caller's own address in
+ * Entra, never one in the body, so it can't be used to email strangers.
  */
 @Slf4j
 @RestController
@@ -29,13 +33,16 @@ public class NotifyTestController {
     private final NotifyService notify;
     private final UserService users;
     private final SignedInCaller signedIn;
+    private final EntraUserDirectory directory;
 
     @PostMapping
     public Map<String, Object> sendToMyself(@RequestBody(required = false) final NotifyTestRequest request) {
-        final UserEntity caller = users.requireSignedIn(signedIn.objectId());
+        final UserEntity user = users.requireSignedIn(signedIn.objectId());
+        final EntraUser caller = directory.find(user.getEntraObjectId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entra has no address for you."));
         final ProductionRequestConsumerEmail email = new ProductionRequestConsumerEmail(
-            caller.getEmail(),
-            orElse(request == null ? null : request.consumerName(), displayName(caller)),
+            caller.email(),
+            orElse(request == null ? null : request.consumerName(), orElse(caller.name(), "Marketplace User")),
             orElse(request == null ? null : request.applicationName(), "Case Viewer"),
             request == null || request.apis() == null || request.apis().isEmpty()
                 ? List.of("Court Schedule", "Hearing Results") : request.apis(),
@@ -49,11 +56,6 @@ public class NotifyTestController {
             "applicationName", email.getApplicationName(),
             "apis", email.getApis(),
             "reference", email.getReference());
-    }
-
-    private static String displayName(final UserEntity user) {
-        final String name = (user.getFirstName() + " " + user.getLastName()).trim();
-        return name.isEmpty() ? "Marketplace User" : name;
     }
 
     private static String orElse(final String given, final String fallback) {

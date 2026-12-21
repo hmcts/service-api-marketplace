@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -59,7 +58,7 @@ class SessionIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").isNumber())
             .andExpect(jsonPath("$.entraObjectId").value(OID))
-            .andExpect(jsonPath("$.email").value("joe@example.com"))
+            .andExpect(jsonPath("$.email").value("Joe@Example.com"))
             .andExpect(jsonPath("$.name").value("Joe Bloggs"))
             .andExpect(jsonPath("$.userReference").value(org.hamcrest.Matchers.matchesPattern("user\\d{3,}")))
             .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -74,52 +73,26 @@ class SessionIntegrationTest {
         final String first = signIn(OID, "{\"email\":\"joe@example.com\",\"name\":\"Joe\"}")
             .andReturn().getResponse().getContentAsString();
 
-        // The address is the person, matched however Entra happens to case it.
-        signIn(OID.toUpperCase(), "{\"email\":\"JOE@Example.com\",\"name\":\"Joseph Bloggs\"}")
+        signIn(OID.toUpperCase(), "{\"email\":\"joe@example.com\",\"name\":\"Joseph Bloggs\"}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(idIn(first)))
-            .andExpect(jsonPath("$.email").value("joe@example.com"))
             .andExpect(jsonPath("$.name").value("Joseph Bloggs"));
 
         assertThat(users()).isEqualTo(1);
     }
 
     @Test
-    void blank_name_should_be_stored_as_empty() throws Exception {
-        signIn(OID, "{\"email\":\"joe@example.com\",\"name\":\"  \"}")
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.name").value(""));
-    }
-
-    @Test
-    void an_account_recreated_in_entra_should_take_over_the_row_it_left_behind() throws Exception {
+    void an_account_recreated_in_entra_should_be_a_new_user() throws Exception {
         String before = signIn(OID, "{\"email\":\"joe@example.com\"}")
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
 
-        // Deleting and recreating an Entra account gives the same person a new object id.
-        String after = signIn(OTHER_OID, "{\"email\":\"JOE@example.com\"}")
+        String after = signIn(OTHER_OID, "{\"email\":\"joe@example.com\"}")
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
 
-        // Same row, so its applications and their amp-userNNN prefix stay reachable.
-        assertThat(JsonPath.<Integer>read(after, "$.id"))
-            .isEqualTo(JsonPath.<Integer>read(before, "$.id"));
-        assertThat(JsonPath.<String>read(after, "$.userReference"))
-            .isEqualTo(JsonPath.<String>read(before, "$.userReference"));
-        assertThat(JsonPath.<String>read(after, "$.entraObjectId")).isEqualTo(OTHER_OID);
-        assertThat(users()).isEqualTo(1);
-    }
-
-    @Test
-    void the_object_id_it_was_created_with_should_stop_working_once_adopted() throws Exception {
-        signIn(OID, "{\"email\":\"joe@example.com\"}").andExpect(status().isOk());
-        signIn(OTHER_OID, "{\"email\":\"joe@example.com\"}").andExpect(status().isOk());
-
-        mockMvc.perform(get("/applications").with(signedInAs(OID)))
-            .andExpect(status().isNotFound());
-        mockMvc.perform(get("/applications").with(signedInAs(OTHER_OID)))
-            .andExpect(status().isOk());
+        assertThat(JsonPath.<Integer>read(after, "$.id")).isNotEqualTo(JsonPath.<Integer>read(before, "$.id"));
+        assertThat(users()).isEqualTo(2);
     }
 
     @Test
@@ -140,10 +113,11 @@ class SessionIntegrationTest {
     }
 
     @Test
-    void missing_email_should_be_refused() throws Exception {
+    void token_without_an_email_should_still_sign_in() throws Exception {
         signIn(OID, "{\"name\":\"Joe\"}")
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("The token carries no usable email address."));
+            .andExpect(status().isOk());
+
+        assertThat(users()).isEqualTo(1);
     }
 
     @Test
@@ -165,7 +139,6 @@ class SessionIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value("attacker@example.com"));
 
-        assertThat(users.findByEntraObjectId(OTHER_OID).orElseThrow().getEmail()).isEqualTo("victim@example.com");
         assertThat(users()).isEqualTo(2);
     }
 

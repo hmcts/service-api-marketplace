@@ -7,9 +7,9 @@ import java.time.LocalDateTime;
 public record UserResponse(Long id, String userReference, String entraObjectId, String email, String name,
                            String status, LocalDateTime createdAt, LocalDateTime lastLoginAt) {
 
-    public static UserResponse from(final UserEntity user) {
+    public static UserResponse from(final UserEntity user, final EntraUser person) {
         return new UserResponse(user.getId(), String.format("user%03d", user.getId()), user.getEntraObjectId(),
-            user.getEmail(), (user.getFirstName() + " " + user.getLastName()).trim(), user.getStatus(),
+            person == null ? null : person.email(), person == null ? null : person.name(), user.getStatus(),
             user.getCreatedAt(), user.getLastLoginAt());
     }
 }

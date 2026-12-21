@@ -2,8 +2,8 @@ package uk.gov.hmcts.amp.mappers;
 
 import org.junit.jupiter.api.Test;
 import uk.gov.hmcts.amp.domain.Decision;
+import uk.gov.hmcts.amp.domain.EntraUser;
 import uk.gov.hmcts.amp.entity.ProductionRequestEntity;
-import uk.gov.hmcts.amp.entity.UserEntity;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestConsumerEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestDecisionEmail;
 import uk.gov.hmcts.amp.notify.templates.ProductionRequestPanelEmail;
@@ -153,7 +153,7 @@ class NotifyMapperTest {
         ProductionRequestPanelEmail email =
             notifyMapper.toPanelEmail(request(), user(), APIS, INBOX);
 
-        assertThat(email.getEmailAddress()).isNotEqualTo(user().getEmail());
+        assertThat(email.getEmailAddress()).isNotEqualTo(user().email());
     }
 
     @Test
@@ -166,12 +166,20 @@ class NotifyMapperTest {
     }
 
     @Test
-    void user_with_no_surname_recorded_should_not_be_greeted_with_a_trailing_space() {
-        UserEntity partial = user();
-        partial.setLastName(null);
+    void user_entra_has_no_name_for_should_get_an_empty_name_rather_than_a_failed_send() {
+        EntraUser nameless = new EntraUser("aaaaaaaa-1111-2222-3333-444444444444", null, "ada.lovelace@hmcts.net");
 
-        assertThat(notifyMapper.toConsumerEmail(request(), partial, APIS)
-            .getPersonalisation()).containsEntry("consumer_name", "Ada");
+        assertThat(notifyMapper.toConsumerEmail(request(), nameless, APIS)
+            .getPersonalisation()).containsEntry("consumer_name", "");
+    }
+
+    @Test
+    void requester_entra_could_not_find_should_still_reach_the_review_inbox() {
+        EntraUser unknown = new EntraUser("aaaaaaaa-1111-2222-3333-444444444444", null, null);
+
+        assertThat(notifyMapper.toPanelEmail(request(), unknown, APIS, INBOX).getPersonalisation())
+            .containsEntry("consumer_name", "")
+            .containsEntry("consumer_email_address", "");
     }
 
     @Test
@@ -240,12 +248,8 @@ class NotifyMapperTest {
             .forEach(key -> assertThat(key).matches("[a-z][a-z0-9_]*"));
     }
 
-    private UserEntity user() {
-        UserEntity user = new UserEntity();
-        user.setEmail("ada.lovelace@hmcts.net");
-        user.setFirstName("Ada");
-        user.setLastName("Lovelace");
-        return user;
+    private EntraUser user() {
+        return new EntraUser("aaaaaaaa-1111-2222-3333-444444444444", "Ada Lovelace", "ada.lovelace@hmcts.net");
     }
 
     private ProductionRequestEntity request() {

@@ -42,7 +42,7 @@ class ApplicationRepositoryIntegrationTest {
         applicationApis.deleteAll();
         applications.deleteAll();
         users.deleteAll();
-        owner = users.save(user("oid-owner", "ada.lovelace@hmcts.net"));
+        owner = users.save(user("oid-owner"));
     }
 
     @Test
@@ -70,7 +70,7 @@ class ApplicationRepositoryIntegrationTest {
 
     @Test
     void two_users_should_be_able_to_use_the_same_appname() {
-        UserEntity other = users.save(user("oid-other", "grace.hopper@hmcts.net"));
+        UserEntity other = users.save(user("oid-other"));
         applications.save(application(owner, "Case Viewer", "case-viewer", "client-c"));
 
         applications.saveAndFlush(application(other, "Case Viewer", "case-viewer", "client-d"));
@@ -123,12 +123,9 @@ class ApplicationRepositoryIntegrationTest {
         assertThat(applicationApis.findByShortCode("slc")).isEmpty();
     }
 
-    private UserEntity user(final String objectId, final String email) {
+    private UserEntity user(final String objectId) {
         UserEntity entity = new UserEntity();
         entity.setEntraObjectId(objectId);
-        entity.setEmail(email);
-        entity.setFirstName("Ada");
-        entity.setLastName("Lovelace");
         entity.setStatus(UserEntity.ACTIVE);
         entity.setCreatedAt(NOW);
         entity.setLastLoginAt(NOW);

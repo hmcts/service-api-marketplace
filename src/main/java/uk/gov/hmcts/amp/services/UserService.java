@@ -83,7 +83,9 @@ public class UserService {
         user.setLastLoginAt(now);
         final UserEntity saved = userRepository.saveAndFlush(user);
         log.info("Entra sign in {} userId {}", created ? "created" : "updated", saved.getId());
-        return UserResponse.from(saved, new EntraUser(oid, request.name(), request.email()));
+        final EntraUser person = new EntraUser(oid, request.name(), request.email());
+        directory.signedIn(person);
+        return UserResponse.from(saved, person);
     }
 
     private UserEntity find(final String userId) {

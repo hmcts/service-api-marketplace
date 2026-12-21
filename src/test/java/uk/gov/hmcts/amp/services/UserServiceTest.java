@@ -30,6 +30,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -169,14 +170,15 @@ class UserServiceTest {
     }
 
     @Test
-    void signing_in_should_not_call_entra() {
+    void signing_in_should_tell_the_directory_without_looking_anyone_up() {
         when(clockService.now()).thenReturn(NOW);
         when(userRepository.findByEntraObjectId(OID)).thenReturn(Optional.of(existing(OID)));
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(call -> call.getArgument(0));
 
         userService.signIn(new SessionRequest(OID, "joe@example.com", "Joe"));
 
-        verifyNoInteractions(directory);
+        verify(directory).signedIn(new EntraUser(OID, "Joe", "joe@example.com"));
+        verifyNoMoreInteractions(directory);
     }
 
     @Test

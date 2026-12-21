@@ -71,6 +71,10 @@ public class EntraUserDirectory {
         return found;
     }
 
+    /** Entra already holds whatever the token said, so there is nothing to keep. */
+    public void signedIn(final EntraUser person) {
+    }
+
     private List<EntraUser> lookUp(final List<String> objectIds) {
         final GetByIdsPostRequestBody body = new GetByIdsPostRequestBody();
         body.setIds(objectIds);

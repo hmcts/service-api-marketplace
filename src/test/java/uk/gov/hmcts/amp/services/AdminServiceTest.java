@@ -230,7 +230,7 @@ class AdminServiceTest {
     }
 
     @Test
-    void user_entra_no_longer_has_should_be_listed_without_a_name() {
+    void user_that_could_not_be_looked_up_should_be_listed_without_a_name() {
         final UserEntity gone = user(3L, "Cher", "Sarkisian");
         people.remove(gone.getEntraObjectId());
         when(userRepository.findByStatusOrderByCreatedAtDesc(UserEntity.ACTIVE)).thenReturn(List.of(gone));

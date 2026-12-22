@@ -120,7 +120,20 @@ public class WireMockGraphInitialise implements ApplicationContextInitializer<Co
             .willReturn(json("{\"value\":[" + all + "]}")));
     }
 
+    public static void stubNoUser(final String objectId) {
+        WIREMOCK_GRAPH.stubFor(get(urlPathEqualTo("/users/" + objectId)).willReturn(refusal(404)));
+    }
+
+    public static void stubUsersRefused() {
+        WIREMOCK_GRAPH.stubFor(get(urlPathMatching("/users/.*")).willReturn(refusal(403)));
+        WIREMOCK_GRAPH.stubFor(post(urlPathEqualTo("/directoryObjects/getByIds")).willReturn(refusal(403)));
+    }
+
     public record Person(String objectId, String name, String email) {
+    }
+
+    private static ResponseDefinitionBuilder refusal(final int status) {
+        return json("{\"error\":{\"code\":\"Refused\",\"message\":\"Refused\"}}").withStatus(status);
     }
 
     private static ResponseDefinitionBuilder json(final String body) {

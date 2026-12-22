@@ -22,8 +22,8 @@ import java.util.Optional;
 import static uk.gov.hmcts.amp.metrics.DependencyMetrics.GRAPH;
 
 /**
- * Names and email addresses are read from Entra rather than stored. A user Entra no longer has, or
- * a lookup that fails, comes back empty so a screen still renders without the name.
+ * Names and email addresses are read from Entra rather than stored. A user Entra does not have comes
+ * back as an unknown user with no email address; a lookup that fails comes back empty.
  */
 @Slf4j
 @Service
@@ -46,9 +46,10 @@ public class EntraUserDirectory {
                 graph.users().byUserId(objectId).get(request -> request.queryParameters.select = FIELDS)))
                 .map(EntraUserDirectory::toEntraUser);
         } catch (final ApiException e) {
-            if (e.getResponseStatusCode() != NOT_FOUND) {
-                log.warn("Entra user {} could not be read: {}", objectId, e.getMessage());
+            if (e.getResponseStatusCode() == NOT_FOUND) {
+                return Optional.of(EntraUser.unknown(objectId));
             }
+            log.warn("Entra user {} could not be read: {}", objectId, e.getMessage());
             return Optional.empty();
         } catch (final RuntimeException e) {
             log.warn("Entra user {} could not be read: {}", objectId, e.getMessage());
@@ -63,7 +64,9 @@ public class EntraUserDirectory {
         for (int from = 0; from < wanted.size(); from += MAX_IDS_PER_CALL) {
             final List<String> batch = wanted.subList(from, Math.min(from + MAX_IDS_PER_CALL, wanted.size()));
             try {
-                lookUp(batch).forEach(user -> found.put(user.objectId(), user));
+                final List<EntraUser> known = lookUp(batch);
+                batch.forEach(objectId -> found.put(objectId, EntraUser.unknown(objectId)));
+                known.forEach(user -> found.put(user.objectId(), user));
             } catch (final RuntimeException e) {
                 log.warn("{} Entra users could not be read: {}", batch.size(), e.getMessage());
             }
@@ -82,7 +85,7 @@ public class EntraUserDirectory {
         final GetByIdsPostResponse response =
             metrics.time(GRAPH, "get_users", () -> graph.directoryObjects().getByIds().post(body));
         if (response == null || response.getValue() == null) {
-            return List.of();
+            throw new IllegalStateException("Entra gave no answer");
         }
         return response.getValue().stream()
             .filter(User.class::isInstance)

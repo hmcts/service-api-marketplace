@@ -39,6 +39,7 @@ public class NotifyTestController {
     public Map<String, Object> sendToMyself(@RequestBody(required = false) final NotifyTestRequest request) {
         final UserEntity user = users.requireSignedIn(signedIn.objectId());
         final EntraUser caller = directory.find(user.getEntraObjectId())
+            .filter(person -> person.email() != null)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entra has no address for you."));
         final ProductionRequestConsumerEmail email = new ProductionRequestConsumerEmail(
             caller.email(),

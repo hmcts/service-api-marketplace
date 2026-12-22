@@ -24,7 +24,10 @@ import uk.gov.hmcts.amp.integration.WireMockGraphInitialise.Person;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubNoUser;
 import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsers;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.stubUsersRefused;
+import static uk.gov.hmcts.amp.integration.WireMockGraphInitialise.wireMockGraph;
 import static uk.gov.hmcts.amp.integration.SignedIn.signedInAs;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -90,6 +93,36 @@ class AdminEndpointIntegrationTest {
             .andExpect(jsonPath("$[0].createdAt").isNotEmpty())
             .andExpect(jsonPath("$[0].lastLoginAt").isNotEmpty())
             .andExpect(jsonPath("$[1].email").value("ada.lovelace@hmcts.net"));
+    }
+
+    @Test
+    void user_entra_does_not_have_should_be_named_unknown() throws Exception {
+        wireMockGraph().resetAll();
+        stubUsers(new Person(ADA, "Ada Lovelace", "ada.lovelace@hmcts.net"));
+        stubNoUser(GRACE);
+
+        mockMvc.perform(adminGet(USERS))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].name").value("Unknown user"))
+            .andExpect(jsonPath("$[0].email").isEmpty())
+            .andExpect(jsonPath("$[1].name").value("Ada Lovelace"));
+        mockMvc.perform(adminGet(USERS + "/" + graceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Unknown user"));
+    }
+
+    @Test
+    void entra_being_unavailable_should_not_make_everyone_an_unknown_user() throws Exception {
+        wireMockGraph().resetAll();
+        stubUsersRefused();
+
+        mockMvc.perform(adminGet(USERS))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(graceId))
+            .andExpect(jsonPath("$[0].name").isEmpty());
+        mockMvc.perform(adminGet(USERS + "/" + graceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").isEmpty());
     }
 
     @Test

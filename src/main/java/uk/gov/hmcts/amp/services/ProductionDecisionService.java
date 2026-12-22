@@ -58,7 +58,8 @@ public class ProductionDecisionService {
      */
     private void tellTheRequester(final ProductionRequestEntity saved, final Decision decision) {
         final Optional<EntraUser> requester = Optional.ofNullable(saved.getUser())
-            .flatMap(user -> directory.find(user.getEntraObjectId()));
+            .flatMap(user -> directory.find(user.getEntraObjectId()))
+            .filter(person -> person.email() != null);
         if (requester.isEmpty()) {
             log.info("Production request {} was decided; nobody is left to tell", saved.getReference());
             return;

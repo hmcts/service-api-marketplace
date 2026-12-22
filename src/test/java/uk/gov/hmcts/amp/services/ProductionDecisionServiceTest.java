@@ -141,7 +141,7 @@ class ProductionDecisionServiceTest {
     @Test
     void request_whose_owner_entra_no_longer_has_should_be_decided_without_an_email() {
         final ProductionRequestEntity request = givenASubmittedRequest();
-        when(directory.find(REQUESTER_OID)).thenReturn(Optional.empty());
+        when(directory.find(REQUESTER_OID)).thenReturn(Optional.of(EntraUser.unknown(REQUESTER_OID)));
 
         service.recordDecision(REFERENCE, new ProductionDecisionRequest("APPROVED", null), ADMIN_OID);
 

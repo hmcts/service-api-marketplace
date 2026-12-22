@@ -31,16 +31,18 @@ class LocalEntraUserDirectoryTest {
     }
 
     @Test
-    void someone_who_never_signed_in_should_not_be_found() {
-        assertThat(directory.find(GRACE)).isEmpty();
+    void someone_who_never_signed_in_should_be_an_unknown_user() {
+        assertThat(directory.find(GRACE)).contains(EntraUser.unknown(GRACE));
         assertThat(directory.find(null)).isEmpty();
     }
 
     @Test
-    void finding_several_should_leave_out_whoever_never_signed_in() {
+    void finding_several_should_name_whoever_never_signed_in_as_unknown() {
         directory.signedIn(new EntraUser(ADA, "Ada Lovelace", "ada@example.com"));
 
-        assertThat(directory.findAll(Arrays.asList(ADA, GRACE, null, ADA))).containsOnlyKeys(ADA);
+        assertThat(directory.findAll(Arrays.asList(ADA, GRACE, null, ADA)))
+            .containsOnlyKeys(ADA, GRACE)
+            .containsEntry(GRACE, EntraUser.unknown(GRACE));
         assertThat(directory.findAll(List.of())).isEmpty();
     }
 }

@@ -25,13 +25,14 @@ public class LocalEntraUserDirectory extends EntraUserDirectory {
 
     @Override
     public Optional<EntraUser> find(final String objectId) {
-        return objectId == null ? Optional.empty() : Optional.ofNullable(people.get(objectId));
+        return Optional.ofNullable(objectId)
+            .map(oid -> people.getOrDefault(oid, EntraUser.unknown(oid)));
     }
 
     @Override
     public Map<String, EntraUser> findAll(final Collection<String> objectIds) {
-        return objectIds.stream().filter(Objects::nonNull).distinct().filter(people::containsKey)
-            .collect(Collectors.toMap(oid -> oid, people::get));
+        return objectIds.stream().filter(Objects::nonNull).distinct()
+            .collect(Collectors.toMap(oid -> oid, oid -> people.getOrDefault(oid, EntraUser.unknown(oid))));
     }
 
     @Override

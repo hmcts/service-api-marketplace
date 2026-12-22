@@ -125,7 +125,6 @@ public class AdminService {
             whoDecided(request.getDecidedBy()), request.getDecidedAt());
     }
 
-    /** An object id belonging to nobody reads as undecided rather than as a blank name. */
     private String whoDecided(final String decidedBy) {
         return decidedBy == null ? null : directory.find(decidedBy).map(EntraUser::name).orElse(null);
     }

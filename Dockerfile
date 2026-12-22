@@ -5,6 +5,5 @@ FROM hmctsprod.azurecr.io/base/java:25-distroless
 COPY lib/applicationinsights.json /opt/app/
 COPY build/libs/amp-marketplace.jar /opt/app/
 
-USER hmcts
 EXPOSE 8080
 CMD [ "amp-marketplace.jar" ]
